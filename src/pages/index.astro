@@ -1,0 +1,12 @@
+---
+import Base from '../layouts/Base.astro';
+import FloorPicker from '../components/FloorPicker.svelte';
+import project from '../lib/project.json';
+---
+
+<Base
+  title={`${project.name}, Ranchi`}
+  description={`Explore ${project.name} from the air, then choose your block and floor. ${project.location}.`}
+>
+  <FloorPicker client:load />
+</Base>

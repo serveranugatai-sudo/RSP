@@ -1,0 +1,17 @@
+---
+import Base from '../../layouts/Base.astro';
+import FloorPicker from '../../components/FloorPicker.svelte';
+import project from '../../lib/project.json';
+
+export function getStaticPaths() {
+  return project.places.map((place) => ({ params: { place: place.id.toLowerCase() }, props: { place } }));
+}
+const { place } = Astro.props;
+---
+
+<Base
+  title={`${place.name}, ${project.name}`}
+  description={`See ${place.name} at ${project.name}. ${project.location}.`}
+>
+  <FloorPicker client:load initialPlace={place.id} />
+</Base>

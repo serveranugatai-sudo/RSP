@@ -1,0 +1,38 @@
+{
+  "name": "Gauri Savitri Heritage",
+  "location": "Near Bahu Bazar, Ranchi, Jharkhand",
+  "tower": {
+    "name": "Block F",
+    "floors": 12
+  },
+  "places": [
+    {
+      "id": "A",
+      "name": "Block A"
+    },
+    {
+      "id": "B",
+      "name": "Block B"
+    },
+    {
+      "id": "C",
+      "name": "Block C"
+    },
+    {
+      "id": "D",
+      "name": "Block D"
+    },
+    {
+      "id": "E",
+      "name": "Block E"
+    },
+    {
+      "id": "F",
+      "name": "Block F"
+    },
+    {
+      "id": "Club",
+      "name": "Club house"
+    }
+  ]
+}

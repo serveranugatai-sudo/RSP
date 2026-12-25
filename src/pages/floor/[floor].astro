@@ -1,0 +1,19 @@
+---
+import Base from '../../layouts/Base.astro';
+import FloorPicker from '../../components/FloorPicker.svelte';
+import project from '../../lib/project.json';
+
+export function getStaticPaths() {
+  return Array.from({ length: project.tower.floors }, (_, i) => ({
+    params: { floor: String(i + 1) },
+  }));
+}
+const floor = Number(Astro.params.floor);
+---
+
+<Base
+  title={`Floor ${floor}, ${project.name}`}
+  description={`See floor ${floor} of ${project.tower.name} at ${project.name} in 3D. ${project.location}.`}
+>
+  <FloorPicker client:load initialPlace="F" initialFloor={floor} />
+</Base>

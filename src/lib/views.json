@@ -1,0 +1,13 @@
+{
+  "seconds": 1.8,
+  "fps": 30,
+  "sky": { "position": [70, -205, 170], "target": [-28, 4, 2], "lens": 1.0, "frames": 36 },
+  "blocks": {
+    "A": { "position": [-28, -118, 44], "target": [-80, -42, 9], "lens": 1.2 },
+    "B": { "position": [-8, -84, 48], "target": [-62, -10, 10], "lens": 1.25 },
+    "C": { "position": [-22, -58, 84], "target": [-64, 28, 12], "lens": 1.25 },
+    "D": { "position": [56, 8, 50], "target": [-20, 61, 10], "lens": 1.2 },
+    "E": { "position": [-93.8, 85.2, 23], "target": [-46.4, 41.4, 17.5], "lens": 0.9, "seconds": 3, "orbit": "clockwise" },
+    "Club": { "position": [19, -22, 21], "target": [49, 4, 7.5], "lens": 0.95, "orbit": "clockwise" }
+  }
+}
