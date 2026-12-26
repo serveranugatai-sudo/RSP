@@ -36,6 +36,58 @@ LOOKS = {
 CHOSEN_GLOW = {"day": 5.0, "sunset": 2.4, "evening": 1.5, "night": 1.5}
 
 
+def indoor_strength(look):
+    """Lights under Block F stay on all day; a camera set for daylight still needs them a little stronger."""
+    return 2 ** ((1.3 - look["exposure"]) * 0.7)
+
+
+def direction(angle, height):
+    a, h = math.radians(angle), math.radians(height)
+    return Vector((math.cos(a) * math.cos(h), math.sin(a) * math.cos(h), math.sin(h)))
+
+
+def paint_sky(world, look, toward):
+    """Colours a world; `toward` is where a bright patch round the sun belongs, if anywhere."""
+    tree = world.node_tree
+    nodes, link = tree.nodes, tree.links.new
+    kinds = {}
+    for node in nodes:
+        kinds.setdefault(node.type, []).append(node)
+    ramp = next(n for n in kinds["VALTORGB"] if len(n.color_ramp.elements) == 5)
+    thin = next(n for n in kinds["VALTORGB"] if n is not ramp)
+    for element, (position, color) in zip(ramp.color_ramp.elements, look["sky"]):
+        element.position = position
+        element.color = (*color, 1)
+    thin.color_ramp.elements[1].color = (*(look["cloud_amount"],) * 3, 1)
+    mix = next(n for n in kinds["MIX"] if n.blend_type == "MIX")
+    mix.inputs[7].default_value = (*look["cloud"], 1)
+    background = kinds["BACKGROUND"][0]
+    background.inputs["Strength"].default_value = look["sky_strength"]
+    if not look["glow_strength"] or toward is None:
+        return
+    dot = nodes.new("ShaderNodeVectorMath")
+    dot.operation = "DOT_PRODUCT"
+    dot.inputs[1].default_value = toward
+    link(kinds["TEX_COORD"][0].outputs["Generated"], dot.inputs[0])
+    power = nodes.new("ShaderNodeMath")
+    power.operation = "POWER"
+    power.use_clamp = True
+    power.inputs[1].default_value = 7
+    link(dot.outputs["Value"], power.inputs[0])
+    scale = nodes.new("ShaderNodeMath")
+    scale.operation = "MULTIPLY"
+    scale.inputs[1].default_value = look["glow_strength"]
+    link(power.outputs[0], scale.inputs[0])
+    glow = nodes.new("ShaderNodeMix")
+    glow.data_type = "RGBA"
+    glow.blend_type = "ADD"
+    glow.clamp_factor = False
+    link(scale.outputs[0], glow.inputs[0])
+    link(mix.outputs[2], glow.inputs[6])
+    glow.inputs[7].default_value = (*look["glow"], 1)
+    link(glow.outputs[2], background.inputs["Color"])
+
+
 def aim_sun(name, sun):
     """Points the sun lamp and returns the direction towards the sun."""
     azimuth, height = (math.radians(a) for a in LOOKS[name]["sun"])
@@ -96,7 +148,7 @@ def apply(name, scene, sun):
 
     for light in bpy.data.lights:
         if light is not sun.data:
-            light.energy *= look["lamps"]
+            light.energy *= indoor_strength(look) if light.get("indoors") else look["lamps"]
     for material in bpy.data.materials:
         if not material.node_tree:
             continue
@@ -109,6 +161,9 @@ def apply(name, scene, sun):
                 node.inputs["From Min"].default_value = max(node.inputs["From Min"].default_value, 300)
                 node.inputs["From Max"].default_value = 1500
             elif node.type == "BSDF_PRINCIPLED" and node.inputs["Emission Strength"].default_value:
+                if material.name.startswith("indoor"):
+                    node.inputs["Emission Strength"].default_value *= min(2, indoor_strength(look))
+                    continue
                 room = "window" in material.name or "house light" in material.name
                 node.inputs["Emission Strength"].default_value *= look["rooms"] if room else max(look["lamps"], 0.02)
         if material.name.startswith("land"):  # Scrub and dry earth, once there is light to see it by.

@@ -9,3 +9,10 @@ render/scene.json
 render/frames/
 __pycache__/
 render/preview/
+render/frames-before/
+render/layers/
+
+# Site photos and videos: reference only, this repository is public
+/*.jpeg
+/*.jpg
+/*.mp4

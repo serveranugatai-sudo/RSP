@@ -1,24 +1,21 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { fade } from 'svelte/transition';
+  import { blendAt, clockText, HOURS, indiaTime, momentAt, nameAt, nearest, sunTimes, type Hour } from '../lib/day';
   import project from '../lib/project.json';
   import { skyCamera } from '../lib/camera';
   import { outlinesFrom, placeAt } from '../lib/sky';
-  import { createTurn, floorAt, imageUrl, pictureUrl, type Look, type Turn } from '../lib/turn';
+  import { createTurn, floorAt, imageUrl, pictureUrl, type Turn } from '../lib/turn';
 
   let { initialPlace = null, initialFloor = null }: { initialPlace?: string | null; initialFloor?: number | null } = $props();
 
   /** Phones get lighter, squarer images. */
   const SMALL_SCREEN = '(max-width: 480px)';
-  const LOOKS: { id: Look; name: string }[] = [
-    { id: 'day', name: 'Day' },
-    { id: 'sunset', name: 'Sunset' },
-    { id: 'night', name: 'Night' },
-  ];
-  /** Times of day whose pictures are finished; the others cannot be chosen yet. */
-  const FINISHED: Look[] = ['day', 'sunset', 'night'];
   /** The block with clickable floors and a view from every side. */
   const TOWER = 'F';
+  /** It turns too. Flights land beside it, and then it turns to show its front. */
+  const CLUB = 'Club';
+  const CLUB_FRONT = -5 / 36;
 
   const total = project.tower.floors;
   const floors = Array.from({ length: total }, (_, i) => total - i);
@@ -30,9 +27,14 @@
   let selected = $state<number | null>(initialFloor);
   let hovered = $state<number | null>(null);
   let pointed = $state<string | null>(null);
-  let look = $state<Look>('sunset');
-  /** The time of day asked for; `look` follows once its picture has loaded. */
-  let wanted = $state<Look>('sunset');
+  /** The clock in India, and the time picked on the bar; null while the bar follows the clock. */
+  let clock = $state(12);
+  let picked = $state<number | null>(null);
+  let sun = $state<[number, number]>([6, 18]);
+  const time = $derived(picked ?? clock);
+  /** Flights exist for whole pictures only, so the sun waits at the nearest one meanwhile. */
+  let held = $state<number | null>(null);
+  const moment = $derived(held ?? momentAt(time, sun));
   /** What the stage shows; it trails `place` while the camera is flying. */
   // svelte-ignore state_referenced_locally
   let shown = $state<string | null>(initialPlace);
@@ -44,11 +46,14 @@
   let stageHeight = $state(0);
   let canvas: HTMLCanvasElement;
   let skyCanvas: HTMLCanvasElement;
+  let clubCanvas = $state.raw<HTMLCanvasElement>();
   let film: HTMLVideoElement;
   let label: HTMLElement;
   let turn = $state.raw<Turn>();
   let sky = $state.raw<Turn>();
+  let club = $state.raw<Turn>();
   let skyStatus = $state<'loading' | 'ready' | 'failed'>('loading');
+  let clubStatus = $state<'loading' | 'ready' | 'failed'>('loading');
   let outlines = $state.raw(outlinesFrom(skyCamera(0)));
   let reducedMotion = false;
   let journey = 0;
@@ -58,11 +63,22 @@
   const marked = $derived(hovered ?? selected);
   const floorPath = (floor: number) => `/floor/${floor}/`;
   const placePath = (id: string | null) => (id ? `/block/${id.toLowerCase()}/` : '/');
-  const still = (id: string | null, isSmall: boolean, time: Look = look) =>
-    id === TOWER ? imageUrl(time, 0, isSmall) : pictureUrl(time, isSmall, `${id ?? 'sky'}.webp`);
+  const still = (id: string | null, isSmall: boolean, hour: Hour) =>
+    id === TOWER ? imageUrl(hour, 0, isSmall) : pictureUrl(hour, isSmall, `${id ?? 'sky'}.webp`);
+  /** Still pictures on the stage, once loaded: one, and how much of a later one lies over it. */
+  let light = $state.raw<{ at: string | null; from: Hour; to: Hour; share: number } | null>(null);
+  /** The bar's colours: night at both ends, the sun's hours in between. */
+  const track = $derived.by(() => {
+    const [rise, set] = sun;
+    const stops: [number, string][] = [
+      [rise - 1.1, '#17223f'], [rise - 0.3, '#5d5a86'], [rise + 0.2, '#f0a070'], [rise + 1.6, '#f3d9a4'], [12, '#9cc7ec'],
+      [set - 1.6, '#f3d9a4'], [set - 0.2, '#ee8a4e'], [set + 0.4, '#6b5688'], [set + 1.1, '#17223f'],
+    ];
+    return `linear-gradient(90deg, ${stops.map(([at, color]) => `${color} ${((at / 24) * 100).toFixed(1)}%`).join(', ')})`;
+  });
   /** The view on the stage, if it can be turned. */
   const turning = $derived(
-    shown === TOWER && status === 'ready' ? turn : shown === null && skyStatus === 'ready' ? sky : undefined,
+    shown === TOWER && status === 'ready' ? turn : shown === null && skyStatus === 'ready' ? sky : shown === CLUB && clubStatus === 'ready' ? club : undefined,
   );
   const heading = $derived(selected ? `Floor ${selected}` : place ? nameOf(place) : 'Choose your block');
 
@@ -104,7 +120,7 @@
     try {
       turn = createTurn({
         scene: 'tower',
-        look,
+        moment,
         canvas,
         small,
         reducedMotion,
@@ -129,7 +145,7 @@
     try {
       sky = createTurn({
         scene: 'sky',
-        look,
+        moment,
         canvas: skyCanvas,
         small,
         reducedMotion,
@@ -152,7 +168,28 @@
     }
   }
 
-  const filmUrl = (id: string, back: boolean) => pictureUrl(look, small, `fly-${id}${back ? '-back' : ''}.mp4`);
+  function startClub() {
+    if (club || clubStatus === 'failed' || !clubCanvas) return;
+    try {
+      club = createTurn({
+        scene: 'club',
+        moment,
+        canvas: clubCanvas,
+        small,
+        reducedMotion,
+        pick: () => null,
+        onHover: () => {},
+        onSelect: () => {},
+        onReady: () => (clubStatus = 'ready'),
+        onError: () => (clubStatus = 'failed'),
+      });
+    } catch (error) {
+      console.error('Turning view unavailable', error);
+      clubStatus = 'failed';
+    }
+  }
+
+  const filmUrl = (id: string, back: boolean) => pictureUrl(HOURS[nearest(moment)], small, `fly-${id}${back ? '-back' : ''}.mp4`);
 
   /** Plays a flight; resolves early if it cannot start soon, so nobody is left waiting. */
   function play(url: string, current: () => boolean) {
@@ -187,15 +224,20 @@
     hovered = null;
     if (to === from) {
       flying = false;
+      held = null;
       film.pause();
       return;
     }
     if (to === TOWER) startTurn();
     if (to === null) startSky();
-    const arriving = ready(still(to, small));
+    if (to === CLUB) startClub();
+    if (!reducedMotion && (from === null || to === null)) held = nearest(momentAt(time, sun));
+    const mix = blendAt(moment);
+    const arriving = Promise.all([mix.from, ...(mix.share ? [mix.to] : [])].map((hour) => ready(still(to, small, hour))));
     if (!reducedMotion && (from === null || to === null)) {
       if (from === TOWER && turn && status === 'ready') await turn.home();
       if (from === null && sky && skyStatus === 'ready') await sky.home();
+      if (from === CLUB && club && clubStatus === 'ready') await club.home();
       if (!current()) return;
       await play(filmUrl((to ?? from)!, to === null), current);
     }
@@ -204,6 +246,7 @@
     shown = to;
     await tick();
     flying = false;
+    held = null;
   }
 
   function go(to: string | null, floor: number | null = null) {
@@ -227,21 +270,14 @@
     go(to, floor);
   }
 
-  async function setLook(next: Look) {
-    wanted = next;
-    if (next === look) return;
-    const loaded = await ready(still(shown, small, next));
-    if (wanted !== next) return;
-    if (!loaded) {
-      wanted = look;
-      return;
-    }
-    look = next;
-    turn?.setLook(next);
-    sky?.setLook(next);
-    try {
-      localStorage.setItem('look', next);
-    } catch {}
+  /** Someone is about to move the sun, so fetch what the bar will need. */
+  let prepared: string | null = null;
+  function prepareDay() {
+    const key = `day ${shown}`;
+    if (prepared === key) return;
+    prepared = key;
+    if (turning) turning.prepareDay();
+    else HOURS.forEach((hour) => void ready(still(shown, small, hour)));
   }
 
   /** Fetches a flight ahead of time, once someone shows interest in a block. */
@@ -257,23 +293,55 @@
     turn?.mark(shown === TOWER ? selected : null, hovered);
   });
 
+  $effect(() => {
+    turn?.setMoment(moment);
+    sky?.setMoment(moment);
+    club?.setMoment(moment);
+  });
+
+  $effect(() => {
+    if (shown !== TOWER) turn?.rest();
+    if (shown !== null) sky?.rest();
+    if (shown !== CLUB) club?.rest();
+  });
+
+  $effect(() => {
+    if (shown === CLUB && clubStatus === 'ready' && !flying) club?.face(CLUB_FRONT);
+  });
+
+  // Still pictures change once the new ones have loaded, so the stage is never empty.
+  $effect(() => {
+    if (!mounted) return;
+    const next = { at: shown, ...blendAt(moment) };
+    if (turning && light?.at === shown) return; // The turning view covers them.
+    let current = true;
+    const hours = [...(next.share < 1 ? [next.from] : []), ...(next.share ? [next.to] : [])];
+    void Promise.all(hours.map((hour) => ready(still(next.at, small, hour)))).then(() => current && (light = next));
+    return () => (current = false);
+  });
+
   onMount(() => {
     small = matchMedia(SMALL_SCREEN).matches;
     reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    try {
-      const saved = FINISHED.find((id) => id === localStorage.getItem('look'));
-      if (saved) void setLook(saved);
-    } catch {}
+    const tell = () => {
+      sun = sunTimes();
+      clock = indiaTime();
+    };
+    tell();
+    const ticking = setInterval(tell, 20000);
     mounted = true;
     if (place === TOWER) startTurn();
     if (place === null) startSky();
+    if (place === CLUB) startClub();
     const back = () => arrive(...readUrl());
     addEventListener('popstate', back);
     return () => {
       journey++;
+      clearInterval(ticking);
       removeEventListener('popstate', back);
       turn?.destroy();
       sky?.destroy();
+      club?.destroy();
     };
   });
 </script>
@@ -286,31 +354,59 @@
     <p class="mt-1 text-stone">{project.location}</p>
   </header>
 
-  <div class="looks" class:invisible={!mounted} role="group" aria-label="Time of day">
-    {#each LOOKS as { id, name } (id)}
-      <button type="button" aria-pressed={wanted === id} disabled={flying || !FINISHED.includes(id)} onclick={() => setLook(id)}>{name}</button>
-    {/each}
+  <div class="sun" class:invisible={!mounted}>
+    <div class="flex items-center justify-between gap-3">
+      <p class="tabular-nums"><strong class="font-medium">{clockText(time)}</strong> <span class="text-stone">{nameAt(time, sun)}</span></p>
+      <button type="button" class="now" aria-pressed={picked === null} onclick={() => (picked = null)}>{picked === null ? 'Live in Ranchi' : 'Back to now'}</button>
+    </div>
+    <input
+      type="range"
+      min="0"
+      max="1439"
+      step="1"
+      aria-label="Time of day"
+      aria-valuetext="{clockText(time)}, {nameAt(time, sun)}"
+      style:--track={track}
+      value={Math.floor(time * 60)}
+      oninput={(e) => (picked = e.currentTarget.valueAsNumber / 60)}
+      onpointerenter={prepareDay}
+      onpointerdown={prepareDay}
+      onfocus={prepareDay}
+    />
+    <div class="ends" aria-hidden="true">
+      <span style:left="{(sun[0] / 24) * 100}%">Sunrise</span>
+      <span style:left="{(sun[1] / 24) * 100}%">Sunset</span>
+    </div>
   </div>
 
   <div class="stage" bind:clientWidth={stageWidth} bind:clientHeight={stageHeight}>
     <div class="stills">
-      {#each [{ at: shown, time: look }] as { at, time } (`${at} ${time}`)}
-        <!-- The new picture fades in above the old one, which goes once it is covered. -->
-        {@const pace = flying || reducedMotion ? 0 : 600}
-        <picture style:z-index={raise()} in:fade={{ duration: pace }} out:fade={{ delay: pace, duration: 0 }}>
-          <source media={SMALL_SCREEN} srcset={still(at, true, time)} />
-          <img
-            src={still(at, false, time)}
-            alt={at ? `${nameOf(at)} at ${time}` : `${project.name} from the air at ${time}`}
-            width="1600"
-            height="1000"
-            fetchpriority="high"
-          />
-        </picture>
-      {/each}
+      {#if light}
+        {#each [light.at] as at (at)}
+          <!-- The new place fades in above the old one, which goes once it is covered. -->
+          {@const pace = flying || reducedMotion ? 0 : 600}
+          <div class="place" style:z-index={raise()} in:fade={{ duration: pace }} out:fade={{ delay: pace, duration: 0 }}>
+            {#each HOURS as hour (hour)}
+              {#if hour === light.from || hour === light.to}
+                {@const share = hour === light.to ? light.share : 1}
+                <img
+                  src={still(at, small, hour)}
+                  alt={hour === light.from ? (at ? nameOf(at) : `${project.name} from the air`) : ''}
+                  width="1600"
+                  height="1000"
+                  style:z-index={hour === light.to ? 1 : 0}
+                  style:opacity={share}
+                />
+              {/if}
+            {/each}
+          </div>
+        {/each}
+      {/if}
+      <noscript><img src={still(initialPlace, false, 'forenoon')} alt={initialPlace ? nameOf(initialPlace) : `${project.name} from the air`} width="1600" height="1000" /></noscript>
     </div>
 
     <canvas bind:this={skyCanvas} class:ready={skyStatus === 'ready' && shown === null} aria-hidden="true"></canvas>
+    <canvas bind:this={clubCanvas} class:ready={clubStatus === 'ready' && shown === CLUB} aria-hidden="true"></canvas>
     {#if shown === null}
       <!-- The same places are links in the panel, for keyboards and screen readers. -->
       <svg class="sky" class:live={skyStatus === 'ready'} class:away={flying} viewBox={small ? '300 0 1000 1000' : '0 0 1600 1000'} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
@@ -369,7 +465,7 @@
       {:else if place === TOWER}
         {total} floors above the parking level. Pick one below{status === 'failed' ? '' : ', or tap it on the tower'}.
       {:else if place === 'Club'}
-        Beside Block F, with its own lawn in front.
+        Beside Block F, with its own lawn in front.{clubStatus === 'failed' ? '' : ' Drag to see it from every side.'}
       {:else if place}
         Details for {nameOf(place)} will appear here once they are added.
       {:else}
@@ -452,14 +548,14 @@
   video,
   .sky,
   .stills,
-  picture,
-  picture img {
+  .place,
+  .stills img {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
   }
-  picture img,
+  .stills img,
   video {
     object-fit: cover;
   }
@@ -514,31 +610,90 @@
   .away {
     visibility: hidden;
   }
-  .looks {
-    display: flex;
+  .place {
+    isolation: isolate;
+  }
+  .sun {
     margin: 0.9rem 1.25rem;
-    padding: 0.2rem;
+    padding: 0.55rem 0.9rem 0.45rem;
     border-radius: 8px;
     background: #0e1522d9;
   }
-  .looks button {
-    flex: 1;
-    min-height: 2.5rem;
-    padding: 0 0.85rem;
+  .now {
+    min-height: 2rem;
+    padding: 0 0.7rem;
     border-radius: 6px;
+    background: var(--color-dusk);
+    font-size: 0.875rem;
+    white-space: nowrap;
     cursor: pointer;
     transition: background-color 150ms ease-out;
   }
-  .looks button:disabled:not([aria-pressed='true']) {
-    opacity: 0.45;
+  .now:hover {
+    background: var(--color-line);
+  }
+  .now[aria-pressed='true'] {
+    background: none;
+    padding-inline: 0;
+    color: var(--color-stone);
     cursor: default;
   }
-  .looks button:hover:enabled:not([aria-pressed='true']) {
-    background: var(--color-dusk);
-  }
-  .looks button[aria-pressed='true'] {
+  .now[aria-pressed='true']::before {
+    content: '';
+    display: inline-block;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin-right: 0.45rem;
+    border-radius: 50%;
     background: var(--color-lamp);
-    color: #1d1508;
+  }
+  .sun input {
+    display: block;
+    width: 100%;
+    height: 2.25rem;
+    margin: 0;
+    appearance: none;
+    background: none;
+    cursor: pointer;
+    touch-action: none;
+  }
+  .sun input::-webkit-slider-runnable-track {
+    height: 0.6rem;
+    border-radius: 0.3rem;
+    background: var(--track);
+  }
+  .sun input::-moz-range-track {
+    height: 0.6rem;
+    border-radius: 0.3rem;
+    background: var(--track);
+  }
+  .sun input::-webkit-slider-thumb {
+    appearance: none;
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-top: -0.45rem;
+    border: 3px solid #0e1522;
+    border-radius: 50%;
+    background: var(--color-lamp);
+  }
+  .sun input::-moz-range-thumb {
+    box-sizing: border-box;
+    width: 1.5rem;
+    height: 1.5rem;
+    border: 3px solid #0e1522;
+    border-radius: 50%;
+    background: var(--color-lamp);
+  }
+  .ends {
+    position: relative;
+    height: 1.1rem;
+    margin-top: -0.4rem;
+    font-size: 0.8125rem;
+    color: var(--color-stone);
+  }
+  .ends span {
+    position: absolute;
+    translate: -50%;
   }
   canvas {
     opacity: 0;
@@ -647,11 +802,12 @@
     color: #1d1508;
   }
   @media (min-width: 1024px) {
-    .looks {
+    .sun {
       position: absolute;
       z-index: 1;
-      top: 2rem;
-      right: 26rem;
+      top: 1.5rem;
+      right: 25.5rem;
+      width: min(24rem, 100vw - 47rem);
       margin: 0;
     }
     .page {

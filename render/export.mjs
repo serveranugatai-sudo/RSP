@@ -72,6 +72,6 @@ const places = Object.fromEntries(extruded.map((o, i) => {
   }
   return ['ABCDE'[i], { height: Math.round(height + 2), outline: [...points.values()] }];
 }));
-places.F = { height: 44, outline: [[-24.5, -11.8], [24.5, -11.8], [24.5, 11.8], [-24.5, 11.8]] };
-places.Club = { height: 16.5, outline: [[46.1, 11.0], [61.4, 6.5], [57.9, -5.4], [42.6, -0.9]] };
+places.F = { height: 44, outline: [[-25.6, -10.1], [24.7, -6.2], [27, 9.4], [-27.2, 10.1]] };
+places.Club = { height: 16.5, outline: [[44.2, 19.0], [60.2, 17.6], [59.2, 6.6], [43.2, 8.0]] };
 writeFileSync('src/lib/places.json', JSON.stringify(places) + '\n');

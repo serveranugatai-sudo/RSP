@@ -1,4 +1,4 @@
-import { WIDTH, HEIGHT, type Camera } from './camera';
+import { WIDTH, HEIGHT, type Camera, type Point } from './camera';
 
 /**
  * Draws a view from any angle by bending the two nearest finished pictures over the real
@@ -20,7 +20,14 @@ export interface Mark {
   high: number;
   glow: number;
   dim: number;
+  /** The rooms of every floor, lit, on black. */
   lit: Source | null;
+}
+
+/** One view at two times of day; share is how much of the second shows. */
+export interface Pair {
+  now: Source;
+  next: Source;
 }
 
 interface Shape {
@@ -107,13 +114,12 @@ flat in float loose;
 out vec4 color;
 struct View { vec3 eye, right, up, forward; vec4 frame; };
 uniform View views[3];
-uniform sampler2D pictures[3];
+uniform sampler2D pictures[5]; // two views, the lit rooms, then the same two views later in the day
 uniform sampler2D depths[2];
 uniform vec2 texel[2];
-uniform float share, lod, fade;
-uniform sampler2D before;
+uniform float share, lod, later;
 uniform vec4 floorBand; // low, high, glow, dim
-uniform vec2 tower;
+uniform vec2 tower[4]; // corners, anticlockwise
 uniform bool hasLit;
 
 vec3 look(View v) {
@@ -121,6 +127,14 @@ vec3 look(View v) {
   float depth = dot(offset, v.forward);
   vec2 side = vec2(dot(offset, v.right), dot(offset, v.up)) / depth * v.frame.xy + v.frame.zw;
   return vec3(side.x * 0.5 + 0.5, 0.5 - side.y * 0.5, depth);
+}
+/** On the tower or its balconies, which reach a little past the corners. */
+bool onTower(vec2 at) {
+  for (int i = 0; i < 4; i++) {
+    vec2 way = normalize(tower[(i + 1) % 4] - tower[i]), off = at - tower[i];
+    if (way.x * off.y - way.y * off.x < -1.3) return false;
+  }
+  return true;
 }
 float metres(float d) { return ${(2 * FAR * NEAR).toFixed(1)} / (${(FAR + NEAR).toFixed(1)} - (d * 2.0 - 1.0) * ${(FAR - NEAR).toFixed(1)}); }
 /** How much a picture knows about this spot: little if something stood in front of it there. */
@@ -140,17 +154,21 @@ float known(sampler2D depths, vec2 texel, vec3 at) {
 void main() {
   vec3 a = look(views[0]), b = look(views[1]);
   float wa = (1.0 - share) * known(depths[0], texel[0], a), wb = share * known(depths[1], texel[1], b);
-  vec3 c = (textureLod(pictures[0], a.xy, lod).rgb * wa + textureLod(pictures[1], b.xy, lod).rgb * wb) / max(wa + wb, 1e-6);
+  vec3 ca = textureLod(pictures[0], a.xy, lod).rgb, cb = textureLod(pictures[1], b.xy, lod).rgb;
+  if (later > 0.0) {
+    ca = mix(ca, textureLod(pictures[3], a.xy, lod).rgb, later);
+    cb = mix(cb, textureLod(pictures[4], b.xy, lod).rgb, later);
+  }
+  vec3 c = (ca * wa + cb * wb) / max(wa + wb, 1e-6);
   if (floorBand.z > 0.0 || floorBand.w > 0.0) {
-    bool on = abs(world.x) < tower.x && abs(world.y) < tower.y && world.z > floorBand.x && world.z < floorBand.y;
+    bool on = onTower(world.xy) && world.z > floorBand.x && world.z < floorBand.y;
     if (on) {
-      if (hasLit) c = mix(c, textureLod(pictures[2], look(views[2]).xy, lod).rgb, floorBand.z);
+      if (hasLit) c = 1.0 - (1.0 - c) * (1.0 - textureLod(pictures[2], look(views[2]).xy, lod).rgb * floorBand.z);
       c = mix(c, vec3(1, 0.77, 0.38), floorBand.z * (hasLit ? 0.12 : 0.26));
       float line = min(world.z - floorBand.x, floorBand.y - world.z) / max(fwidth(world.z), 1e-4);
       c = mix(c, vec3(1, 0.8, 0.42), floorBand.z * 0.9 * (1.0 - smoothstep(1.0, 2.0, line)));
     } else c = mix(c, vec3(0.03, 0.055, 0.12), 0.3 * floorBand.w);
   }
-  if (fade > 0.0) c = mix(c, texelFetch(before, ivec2(gl_FragCoord.xy), 0).rgb, fade);
   color = vec4(c, 1);
 }`;
 
@@ -166,7 +184,7 @@ function ball() {
 export type Bender = ReturnType<typeof createBender>;
 
 /** crop: the part of the full-size picture, from its middle, that the picture files cover. */
-export function createBender(canvas: HTMLCanvasElement, shape: Shape, cropWidth: number, tower: [number, number]) {
+export function createBender(canvas: HTMLCanvasElement, shape: Shape, cropWidth: number, tower: Point[]) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' })!;
   if (!gl) throw new Error('WebGL 2 is not supported');
 
@@ -246,7 +264,6 @@ export function createBender(canvas: HTMLCanvasElement, shape: Shape, cropWidth:
     for (let view = 0; view < shape.views; view++) table[view * count + i] = mask[view] === '1' ? 255 : 0;
   });
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, count, shape.views, 0, gl.RED, gl.UNSIGNED_BYTE, table);
-  const before = texture(gl.NEAREST);
   const framebuffer = gl.createFramebuffer();
   const depthHeight = (width: number) => Math.round((width * HEIGHT) / cropWidth);
   /** Emptied sources, reused because making new textures causes hitches. */
@@ -312,14 +329,9 @@ export function createBender(canvas: HTMLCanvasElement, shape: Shape, cropWidth:
     release(source: Source) {
       spare.push({ sharp: source.sharp, color: source.color, depth: source.depth });
     },
-    /** Keeps what is on screen, to fade it away over the next pictures. Call right after draw. */
-    keep() {
-      gl.activeTexture(gl.TEXTURE6);
-      gl.bindTexture(gl.TEXTURE_2D, before);
-      gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGB, 0, 0, canvas.width, canvas.height, 0);
-    },
     /** scale: canvas pixels per full-size picture pixel. */
-    draw(camera: Camera, from: Source, to: Source, share: number, scale: number, mark: Mark, fade: number) {
+    draw(camera: Camera, first: Pair, second: Pair, share: number, later: number, scale: number, mark: Mark) {
+      const [from, to] = [first.now, second.now];
       const { width, height } = canvas;
       gl.viewport(0, 0, width, height);
       gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -335,17 +347,19 @@ export function createBender(canvas: HTMLCanvasElement, shape: Shape, cropWidth:
         gl.bindTexture(gl.TEXTURE_2D, source.depth);
         gl.uniform1i(main.at(`depths[${i}]`), 3 + i);
       });
-      gl.activeTexture(gl.TEXTURE6);
-      gl.bindTexture(gl.TEXTURE_2D, before);
-      gl.uniform1i(main.at('before'), 6);
-      gl.uniform1f(main.at('fade'), fade);
+      [first.next, second.next].forEach((source, i) => {
+        gl.activeTexture(gl.TEXTURE5 + i);
+        gl.bindTexture(gl.TEXTURE_2D, source.color);
+        gl.uniform1i(main.at(`pictures[${3 + i}]`), 5 + i);
+      });
+      gl.uniform1f(main.at('later'), later);
       gl.uniform1f(main.at('share'), share);
       const texels = [from, to].flatMap(({ sharp }) => {
         const width = DEPTH_WIDTH[sharp ? 'sharp' : 'soft'];
         return [1 / width, 1 / depthHeight(width)];
       });
       gl.uniform2fv(main.at('texel'), texels);
-      gl.uniform2f(main.at('tower'), ...tower);
+      gl.uniform2fv(main.at('tower'), tower.flat());
       gl.uniform4f(main.at('floorBand'), mark.low, mark.high, mark.glow, mark.dim);
       gl.uniform1i(main.at('hasLit'), mark.lit ? 1 : 0);
       const w = 2 * WIDTH * scale;

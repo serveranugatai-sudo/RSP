@@ -42,15 +42,19 @@ export function towerCamera(position: number): Camera {
   };
 }
 
-export function skyCamera(position: number): Camera {
-  const target = views.sky.target as Vector;
-  const [x, y, z] = minus(views.sky.position as Vector, target);
-  const angle = (position * 2 * Math.PI) / views.sky.frames;
+export const skyCamera = (position: number) => circling(views.sky, position);
+export const clubCamera = (position: number) => circling(views.blocks.Club, position);
+
+/** The camera after going some way round the point it looks at. */
+function circling(spot: { position: number[]; target: number[]; lens: number; frames: number }, position: number): Camera {
+  const target = spot.target as Vector;
+  const [x, y, z] = minus(spot.position as Vector, target);
+  const angle = (position * 2 * Math.PI) / spot.frames;
   const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
   const eye: Vector = [target[0] + x * cos - y * sin, target[1] + x * sin + y * cos, target[2] + z];
   const forward = unit(minus(target, eye));
   const right = unit(cross(forward, [0, 0, 1]));
-  return { eye, right, up: cross(right, forward), forward, lens: views.sky.lens, shift: 0 };
+  return { eye, right, up: cross(right, forward), forward, lens: spot.lens, shift: 0 };
 }
 
 /** Where a point on the site lands in the full-size picture. */

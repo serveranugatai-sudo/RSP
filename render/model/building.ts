@@ -280,7 +280,7 @@ export function buildBuilding(floors: number, name: string) {
 
     const total = segments.reduce((sum, s) => sum + s.w, 0);
     let right = span / 2;
-    segments.forEach(({ kind, w: share }, i) => {
+    segments.forEach(({ kind, w: share }) => {
       const w = (share / total) * span;
       const u = right - w / 2;
       right -= w;
@@ -289,18 +289,20 @@ export function buildBuilding(floors: number, name: string) {
       else if (kind === 'narrow') {
         put(u, middle + 0.5, -1.5, w, height + 1, 3, CREAM);
         balconies(u, w, WALL_OUT, w * 0.16);
+        put(u, top + 1.05, WALL_OUT / 2, w + 0.05, 0.14, WALL_OUT + 0.3, BROWN);
       } else if (kind === 'slit') {
+        put(u, top + 1.05, -0.6, w + 0.05, 0.14, 0.7, BROWN);
         put(u, middle + 0.5, -1.9, w, height + 1, 2.4, CREAM);
         for (let floor = 1; floor <= floors; floor++) {
           pane(floor, u, STILT_H + (floor - 0.4) * FLOOR_H, -0.66, 0.5, 0.7, true, roomLight(0.35));
         }
       } else {
         windows(u, w, kind);
-        // Rooftop floodlights stand over these wall strips and wash down them.
-        if (kind === 'plain' || (kind === 'framed' && i === 0)) {
-          const [x, z] = at(u, WALL_OUT + 0.5);
-          lamps.push(new Vector3(x, top + 0.75, z));
-        }
+      }
+      // A rooftop floodlight over every wall strip between the crowns, so no section stays dark.
+      if (kind !== 'bay' && kind !== 'shaft' && kind !== 'narrow') {
+        const [x, z] = at(u, WALL_OUT + 0.5);
+        lamps.push(new Vector3(x, top + 0.75, z));
       }
     });
     return { at, put, corner: span / 2 - ((segments[0].w / total) * span) / 2 };
@@ -313,17 +315,22 @@ export function buildBuilding(floors: number, name: string) {
   face(1, SHORT_SIDE, DEPTH - PLATE * 2);
   face(3, SHORT_SIDE, DEPTH - PLATE * 2);
 
-  // Parking level, open at the sides and lit white from inside.
-  box(walls, 0, STILT_H - 0.2, 0, WIDTH - 1, 0.4, DEPTH - 1, BROWN);
-  box(glow, 0, STILT_H / 2, 0, WIDTH * 0.84, STILT_H - 0.5, DEPTH * 0.62, 0xb9c9d3);
+  // Parking level, open at the sides. render/parking.py fills it in.
+  // Thin over the lobby, whose ceiling panels are sunk into it, with a deeper brown edge outside.
+  box(walls, 0, STILT_H - 0.09, 0, WIDTH - 1, 0.18, DEPTH - 1, BROWN);
+  for (const side of [-1, 1]) {
+    box(walls, 0, STILT_H - 0.2, side * (DEPTH / 2 - 0.65), WIDTH - 1, 0.4, 0.3, BROWN);
+    box(walls, side * (WIDTH / 2 - 0.65), STILT_H - 0.2, 0, 0.3, 0.4, DEPTH - 1.6, BROWN);
+  }
   box(walls, 0, 0.42, 0, WIDTH - 0.6, 0.3, DEPTH - 0.6, 0xc3cbd0);
-  for (let i = 0; i <= 8; i++) {
-    const x = (i / 8 - 0.5) * (WIDTH - 2.4);
+  // Columns stand beside the three driveways, never in them; the same list is in groundfloor.py.
+  for (const x of [-23, -19.7, -13.8, -9.5, -5.3, 0.65, 4.9, 9.2, 15.1, 19.2, 23]) {
     for (const z of [-DEPTH / 2 + 1.3, DEPTH / 2 - 1.3]) box(walls, x, STILT_H / 2, z, 0.75, STILT_H, 0.75, CREAM);
   }
   const plants: Vector3[] = [];
-  for (const x of [-19, -12.5, -6, 5.5, 20]) {
+  for (const x of [-21.6, -11.6, -7.4, 2.8, 7.1, 17.2, 21.5]) {
     for (const z of [-DEPTH / 2 - 0.7, DEPTH / 2 + 0.7]) {
+      if (x > 16 && z > 0) continue; // The basement ramp's wall is here.
       box(walls, x, 0.7, z, 4, 0.7, 1.2, 0x6d6a68);
       for (let i = -2; i <= 2; i++) plants.push(new Vector3(x + i * 0.75, 1.3, z));
     }
