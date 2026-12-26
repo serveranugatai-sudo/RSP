@@ -5,7 +5,8 @@ import random
 import numpy as np
 
 # Middle of the building on the ground (x east-ish, z south-ish), and how far it is turned.
-SPOT, TURN = (51.7, -12.8), math.radians(5)
+# Its near side lines up with Block F's north front, so from the lane F hides most of it (user's photos of 26 December).
+SPOT, TURN = (51.7, -4.1), math.radians(5)
 # The plan below was drawn 16 m deep and 12 m wide; measured from above it is slightly smaller.
 LONG, ACROSS = 0.97, 0.875
 WIDTH, DEPTH, HEIGHT = 12.0, 16.0, 15.6
@@ -27,7 +28,7 @@ def footprint(margin=0.0):
 LAWN = [(FRONT - 0.2, -7.3), (FRONT - 7.6, -7.3), (FRONT - 9.2, -3.6), (FRONT - 5.6, 3.4), (FRONT - 0.6, 4.4), (FRONT - 0.2, 4.4)]
 END = 18.5  # The boundary wall behind the pool, as u.
 POOL = (11.3, 16.0, 4.6)  # u where it begins and ends, and half its length along v. Size estimated.
-CORNER = (34.6, -4.0)  # Where the boundary wall turns along the drive: x, then y (north).
+CORNER = (34.6, -8.5)  # Where the boundary wall turns along the drive: x, then y (north).
 
 
 def ground(u, v):
@@ -42,7 +43,7 @@ def pool_yard():
 
 def forecourt():
     """The paved area between Block F, the lawn and the boundary wall."""
-    return [(24.0, 18.5), (33.0, 20.5), ground(FRONT - 7.6, -7.6), ground(FRONT, -7.6), ground(FRONT, 6.4), ground(9.5, 6.4),
+    return [(24.0, 9.0), (24.0, 13.8), (30.6, 14.6), ground(FRONT - 7.6, -7.6), ground(FRONT, -7.6), ground(FRONT, 6.4), ground(9.5, 6.4),
             ground(9.5, 7.6), ground(-15, 7.6), CORNER, (32.4, -16.0), (20.0, -16.0), (23.5, -9.0), (26.5, 6.0)]
 
 
@@ -337,7 +338,7 @@ def garden(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, place)
         plant(palms[i % 2], x, 0.3, z, choose.uniform(0.5, 0.75))
         plant(bushes[i % 3], x, 0.3, z + 0.7, choose.uniform(0.9, 1.3))
     for i in range(5):
-        plant(palms[i % 2], 35.6 - i * 0.2, 0.3, 5.2 + i * 1.8, choose.uniform(0.7, 0.95))
+        plant(palms[i % 2], 35.3 - i * 0.2, 0.3, 9.2 + i * 1.5, choose.uniform(0.7, 0.95))
 
     # Drain covers and rubber mats in the paving.
     for x, z, w, d in ((32.2, -9.0, 1.1, 0.8), (33.2, -6.6, 1.1, 0.8)):

@@ -11,8 +11,10 @@ __pycache__/
 render/preview/
 render/frames-before/
 render/layers/
+render/layers-before/
 
 # Site photos and videos: reference only, this repository is public
 /*.jpeg
 /*.jpg
 /*.mp4
+/new picture/

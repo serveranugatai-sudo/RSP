@@ -12,6 +12,12 @@ def ground(px, py):
     return dx * COS + dy * SIN, dx * SIN - dy * COS
 
 
+
+def ground_back(x, y):
+    """Ground metres back to site plan pixels."""
+    return ORIGIN[0] + (x * COS + y * SIN) / METRES, ORIGIN[1] + (x * SIN - y * COS) / METRES
+
+
 FRONT = (ground(628, 165), ground(690, 160))
 PLAZA = [ground(*p) for p in ((590, 180), (628, 180), (638, 249), (590, 254))]
 WAY_IN = [ground(*p) for p in ((584, -8), (630, -22), (632, 40), (634, 140), (690, 141), (690, 160), (612, 180), (590, 160))]
@@ -129,7 +135,7 @@ def build(boxes, add_mesh, plant, palms, bushes, materials, glass, frosted, lamp
             side("iron", middle + s * wide * 0.38, roof + 0.8, 1.33, 0.3, 0.3, 0.06)
     # Warm floodlights on the roof edge of Blocks E and D, as the photos show at night.
     for (p, q), ups, block in ((LANE_SIDE, (1 - 4.6 / length, 1 - 9.9 / length, 1 - 20.4 / length), 4), (D_SIDE, (0.1, 0.5, 0.9), 3)):
-        tall = TOP if block == 4 else 24.7
+        tall = TOP if block == 4 else 21.6
         for t in ups:
             x, y = ground(*along(p, q, t, 1.7))
             fx, fy = ground(*along(p, q, t, -0.4))
@@ -223,10 +229,6 @@ def build(boxes, add_mesh, plant, palms, bushes, materials, glass, frosted, lamp
     for wy in (-6, 26):
         x, y = ground(631, wy)
         plant(palms[wy % 2], x, 0.2, -y, 0.9)
-
-    for kx, ky, tone in ((594, 152, "20252c"), (582, 156, "e6e8ea"), (570, 160, "8d9299")):
-        x, y = ground(kx, ky)
-        car(x, y, ANGLE - math.radians(70), tone)
 
     for name, parts in groups.items():
         boxes("gate " + name, parts, {"glass": glass, "frosted": frosted, "bulb": bulb, "D bulb": bulb}.get(name) or materials[name], name in ("frosted", "E lit"))

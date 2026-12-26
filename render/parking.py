@@ -94,16 +94,14 @@ def build(boxes, add_mesh, materials, lamp, place):
     for x in (far + 5.5, (west + east) / 2):
         lamp("POINT", place(x, -0.2, -(inner + low) / 2), 90, (0.95, 0.9, 0.8), shadow_soft_size=0.2)
     # A low wall closes this end of the parking level, with planters stepping down beside the ramp.
-    wall(16.0, -11.0, 23.6, -11.0, 0.9, 1.15, 0.22)
-    wall(23.6, -11.0, 23.6, -4.0, 0.9, 1.15, 0.22)
+    wall(16.0, -11.0, 18.2, -11.0, 0.9, 1.15, 0.22)
     for i in range(4):
-        wall(24.4, 7.4 - i * 1.9, 24.4, 5.7 - i * 1.9, 0.75 - i * 0.09, 0.7, 0.8, "slate")
+        wall(24.15, 3.2 - i * 1.7, 24.15, 1.6 - i * 1.7, 0.72 - i * 0.09, 0.7, 0.66, "slate")
 
     box("wall", east + 0.12, 0.9, -north, 0.62, 1.4, 0.62)
-    # Yellow and black hump where the lane meets the forecourt.
-    for i in range(16):
-        x = 24.4 + i * 0.42
-        box("yellow" if i % 2 else "iron", x, 0.38, -10.0 - i * 0.05, 0.4, 0.1, 0.42)
+    # Yellow and black breaker across the mouth of the ramp only, from Block F's corner to the end of the ramp wall.
+    for i in range(10):
+        box("iron" if i % 2 else "yellow", 24.3 + i * 0.42, 0.38, -9.5, 0.4, 0.1, 0.42)
 
     for name, parts in groups.items():
         fine = name in ("line", "lattice", "sign", "downlight", "tube", "frame", "yellow", "iron", "shade")
@@ -368,8 +366,8 @@ def right_side(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, pl
     box("shade", cx + 3.4, 0.36, cy + 1.2, 1.7, 0.03, 1.2)
 
     # Hump across the drive, drain grilles, and cars along the far edge.
-    for i in range(20):
-        box("yellow" if i % 2 else "iron", -21.4, 0.38, -13.2 - i * 0.5, 0.42, 0.1, 0.48)
+    for i in range(15):
+        box("yellow" if i % 2 else "iron", -21.4, 0.38, -15.6 - i * 0.5, 0.42, 0.1, 0.48)
     for x, y in ((22.4, -20.4), (4.0, -14.6), (-10.0, -18.0), (-24.0, -15.0)):
         for i in range(7):
             box("iron", x, 0.345, y + i * 0.13, 1.1, 0.03, 0.06)

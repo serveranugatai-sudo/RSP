@@ -6,17 +6,29 @@ Places are pixels on the site plan (see gate3.ground), turned into metres on the
 import math
 import random
 
-from gate3 import ground
+from gate3 import ground, ground_back
 
 BASE = 3.0  # Where Block E's flats begin; below it the parking level is open.
 FLOOR = 0.46
 E_LANE, E_FLANK, E_FRONT = ((580, 320), (705, 295)), ((705, 295), (690, 160)), ((690, 160), (628, 165))
-COURT_WALL = ((627, 48), (646, 136))  # From gate 3 to Block E's front.
-PASSAGE_WALL = ((646, 136), (707, 124))  # Along the way past Block E's front.
+COURT_WALL = ((632, 47), (653, 135))  # From gate 3 to Block E's front.
+PASSAGE_WALL = ((653, 135), (707, 124))  # Along the way past Block E's front.
+# Speed breakers, wall end first: inside gate 3, past Block E's front, and beside Block E before the mirror corner.
+BREAKERS = (((647.4, 134.4), (629.1, 139.6)), ((663, 133), (667, 158)), ((720, 184), (696, 190)),
+            ((351.4, 173.8), (363.5, 196.2)), ((368.1, 143.0), (396.4, 144.2)))  # Then the two by the lake wall, past Block C.
 NOOK_WALL = ((707, 124), (724, 203))  # Where that way turns into the lane.
+# The ramp under Block E, "Parking for Block D, E, F": plan x from and to, then y at the top and at the end.
+RAMP = (557, 573.5, 185, 250.5)
+COTTAGE = ((490, 276), (540, 274), (540, 300), (492, 304))
 WAYS = [[ground(*p) for p in area] for area in (
-    ((612, 52), (634, 139), (707, 124), (724, 203), (745, 270), (752, 300), (705, 300), (690, 160), (628, 165), (590, 160)),
-    ((576, 180), (642, 180), (642, 254), (576, 254)))]
+    ((612, 52), (641, 138), (707, 124), (724, 203), (745, 270), (752, 300), (705, 300), (690, 160), (628, 165), (590, 160)),
+    ((550, 166), (642, 180), (642, 254), (552, 262)), COTTAGE)]
+
+
+def basement():
+    """The open ramp down to the basement, to be cut out of the paving; anticlockwise."""
+    west, east, top, end = RAMP
+    return [ground(*p) for p in ((west, end), (east, end), (east, top), (west, top))]
 
 
 def lane_side(u, v):
@@ -181,9 +193,121 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, place, 
             points.append((x, y, up + radius * math.sin(a)))
         add_mesh("disc", points, [tuple(range(24))], materials[material])
 
+    def crossed(line, a, b, low, high, out):
+        """Slanting bars between two rails, no two gaps alike."""
+        count = round((b - a) / 0.42)
+        for i in range(count):
+            lean = choose.choice((-0.35, -0.15, 0.2, 0.4))
+            u = a + (i + 0.5) * (b - a) / count
+            (x1, y1), (x2, y2) = line.at(max(a, u - lean / 2), out), line.at(min(b, u + lean / 2), out)
+            points = [(x + ox, y + oy, up) for x, y, up in ((x1, y1, low), (x2, y2, high)) for ox, oy in ((-0.015, -0.015), (0.015, -0.015), (0.015, 0.015), (-0.015, 0.015))]
+            add_mesh("fence bar", points, [(k, (k + 1) % 4, 4 + (k + 1) % 4, 4 + k) for k in range(4)], materials["iron"])
+
+    def under_block_c():
+        """The drive straight through under Block C, from the temple court to the lane by the lake."""
+        way = Line((536, 197), (468, 197), (500, 150), C)
+        for u in (2.6, 6.4, 10.2):  # Arrow heads on the floor, pointing to the lake.
+            for side in (-1, 1):
+                points = [way.at(u + d, side * o) for d, o in ((0.75, 0.0), (0.0, 0.75), (-0.16, 0.75), (0.55, 0.0))]
+                area = sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(points, points[1:] + points[:1]))
+                add_mesh("C arrow", [(*p, 0.428) for p in (points if area > 0 else points[::-1])], [(0, 1, 2, 3)], materials["frame"])
+        for u in (4.4, 8.8):
+            across = Line(ground_back(*way.at(u, -6)), ground_back(*way.at(u, 6)), (560, 197), C)
+            across.box("white", 0, across.long, BASE - 0.5, BASE - 0.08, 0, 0.35)
+        across = Line((534.5, 186), (536, 207), (560, 197), C)
+        across.box("red", 0, across.long, BASE - 0.62, BASE - 0.54, -0.5, 0.08)
+        across.box("sign", across.long / 2 - 0.45, across.long / 2 + 0.45, BASE - 0.4, BASE - 0.14, -0.1, 0.04)
+        x, y = across.at(across.long / 2, -0.07)
+        words("DRIVE WAY", 0.14, place(x, BASE - 0.27, -y), across.facing)["C"] = True
+        face = Line((528, 160), (538, 255), (570, 200), C)
+        for radius, material, out in ((0.27, "frame", -0.12), (0.25, "red", -0.11)):
+            disc(face, 4.95, 1.85, radius, material, out)
+        x, y = face.at(4.95, -0.1)
+        words("SPEED", 0.13, place(x, 1.88, -y), face.facing)
+        for px, py, size in ((537, 180.5, 1.15), (537.6, 184.5, 1.0), (539.5, 199, 1.0), (540.5, 207, 1.1), (463, 184, 1.1), (471, 208, 1.1)):
+            potted(*ground(px, py), 0.32, size)
+        stand = way.turn + math.pi / 2
+        for px, py, tone in ((522, 174, "e9ebee"), (507, 173, "20252c"), (491, 174, "8d9299"), (524, 220, "24324a"), (507, 220, "e6e8ea"), (491, 219, "8d9299"), (526, 241, "7e1f22"), (505, 243, "e9ebee")):
+            car(*ground(px, py), stand + (math.pi if py > 200 else 0), tone, 0.42)
+        for px, py in ((520, 197), (500, 197), (480, 197), (515, 235)):
+            x, y = ground(px, py)
+            box("tube", x, y, way.turn, 1.2, 0.1, BASE - 0.13, BASE - 0.07, C)
+            lamp("AREA", place(x, BASE - 0.2, -y), 34, (0.95, 0.97, 1.0), size=1.2)["C"] = True
+
+    def basement_ramp():
+        """Between Block C's drive and the lawn: open to the sky, under beams, down beneath Block E."""
+        west, east, top, end = RAMP
+        half, deep = west + (east - west) * 0.36, -2.6  # The pink bricks take the wider part, on the lawn's side.
+        for name, material, x1, x2 in (("setts", "setts", west, half), ("brick", "pink", half, east)):
+            points = [(*ground(px, py), up) for px, py, up in ((x1, top, 0.31), (x2, top, 0.31), (x2, end - 8, deep), (x1, end - 8, deep))]
+            low = [(*ground(px, py), deep) for px, py in ((x1, end - 8), (x2, end - 8), (x2, end), (x1, end))]
+            add_mesh("ramp " + name, points + low, [(3, 2, 1, 0), (7, 6, 5, 4)], materials[material])
+        sides = Line((west, top), (west, end), (half, 220)), Line((east, top), (east, end), (half, 220))
+        for side in sides:
+            side.box("E plaster", 0, side.long + 0.1, deep, 0.95, -0.1, 0.24)
+            side.box("coping", -0.05, side.long + 0.1, 0.95, 1.03, -0.1, 0.3)
+            for i in range(5):  # Red posts with a black railing of crossing bars.
+                u = 0.4 + i * (side.long - 0.8) / 4
+                side.box("red post", u - 0.14, u + 0.14, 1.0, 2.15, -0.1, 0.26)
+            for up in (1.12, 1.86):
+                side.box("iron", 0.4, side.long - 0.4, up, up + 0.05, -0.1, 0.05)
+            crossed(side, 0.4, side.long - 0.4, 1.14, 1.88, -0.1)
+        corner = Line((west - 4.5, top - 2), (west - 0.5, top - 2), (half, 170))  # A black planter and a pot at the mouth.
+        corner.box("black tile", 0, corner.long, 0.25, 0.9, -0.55, 1.1)
+        corner.box("soil", 0.06, corner.long - 0.06, 0.89, 0.92, -0.55, 0.95)
+        corner.green(0.1, corner.long, -0.5, 0.9, 0.7, 0.4)
+        potted(*ground(west - 3, top - 6), 0.32, 1.25)
+        foot = Line((west, end), (east, end), (half, 220))
+        foot.box("black tile", 0, foot.long, deep, 0.3, -0.1, 0.2)
+        foot.box("E plaster", -0.2, foot.long + 0.2, -0.35, 0.95, -0.02, 0.3)
+        for i in range(17):  # The gate at the bottom.
+            u = 0.1 + i * (foot.long - 0.2) / 16
+            foot.box("iron", u - 0.02, u + 0.02, deep, -0.4, 0.12, 0.04)
+        for up in (deep + 0.1, -1.5, -0.45):
+            foot.box("iron", 0, foot.long, up, up + 0.05, 0.12, 0.05)
+        foot.box("sign", 0.35, foot.long - 0.35, 0.1, 0.5, 0.14, 0.04)
+        x, y = foot.at(foot.long / 2, 0.17)
+        words("PARKING FOR BLOCK D, E, F", 0.15, place(x, 0.3, -y), foot.facing)
+        x, y = ground(half, end - 6)
+        lamp("POINT", place(x, -0.6, -y), 60, (1, 0.92, 0.8), shadow_soft_size=0.15)
+        mouth = Line((west, top - 1.5), (east, top - 1.5), (half, 170))
+        mouth.box("cover edge", 0, mouth.long, 0.3, 0.325, 0, 0.42)
+        for i in range(22):
+            u = (i + 0.5) * mouth.long / 22
+            mouth.box("cover", u - 0.04, u + 0.04, 0.3, 0.332, 0, 0.36)
+        # Planting on the drive's side, and three beams across to red posts in the hedge.
+        bed = Line((west - 1.2, top + 1), (west - 1.2, end + 2), (540, 220))
+        bed.box("slate", 0, bed.long, 0.25, 0.72, 0.42, 0.14)
+        bed.box("soil", 0, bed.long, 0.25, 0.66, 0.15, 0.5)
+        bed.green(0.1, bed.long - 0.1, 0.15, 0.66, 0.62, 0.36)
+        for t in (0.25, 0.52, 0.8):
+            py = top + (end - top) * t
+            beam = Line((west - 3, py), (east + 3, py), (half, 300))
+            beam.box("cream ribs", 0, beam.long, 2.5, 2.62, 0, 0.12)
+            beam.box("red post", beam.long - 0.5, beam.long - 0.26, 0.3, 2.62, 0, 0.24)
+            beam.box("cream ribs", 0.1, 0.22, 0.6, 2.5, 0, 0.12)
+            x, y = beam.at(0.3)
+            plant(bushes[int(t * 10) % 3], x, 1.9, -y, 1.5)
+
+    def cottage():
+        """The small tiled-roof hut past Block C, a grey cabinet beside it and two parked cars."""
+        wall = Line((506, 286), (526, 284), (516, 270))
+        wall.box("E plaster", 0, wall.long, 0.3, 2.5, -1.45, 2.9)
+        for a, b in ((0.5, 1.6), (2.2, 3.4)):
+            wall.box("frame", a - 0.07, b + 0.07, 0.95, 2.0, 0.0, 0.08)
+            wall.box("pane", a, b, 1.02, 1.93, 0.03, 0.06)
+        eaves = [wall.at(u, o) for u, o in ((-0.5, 0.5), (wall.long + 0.5, 0.5), (wall.long + 0.5, -3.4), (-0.5, -3.4))]
+        ridge = [wall.at(u, -1.45) for u in (1.5, wall.long - 1.5)]
+        add_mesh("cottage roof", [(*p, 2.45) for p in eaves] + [(*p, 3.75) for p in ridge], [(0, 1, 5, 4), (1, 2, 5), (2, 3, 4, 5), (3, 0, 4), (3, 2, 1, 0)], materials["clay"])
+        wall.box("steel", -2.9, -1.0, 0.45, 2.3, -1.2, 1.2)
+        wall.box("slate", -3.1, -0.8, 0.3, 0.5, -1.2, 1.6)
+        for px, py, tone in ((534, 287, "f0f1f2"), (488, 285, "1c1d20")):
+            car(*ground(px, py), wall.turn + (math.pi / 2 if px > 500 else 0.1), tone)
+        car(*ground(578, 170), wall.turn + 0.12, "1c1d20")  # At the end of the lawn.
+
     # ------------------------------------------------ gate 3 to Block E's front
-    flat("new paving", "paving", 0.312, ((646, 136), (707, 124), (724, 203), (705, 201), (690, 159), (627, 164)))
-    flat("new paving", "paving", 0.313, ((608, 44), (627, 40), (646, 137), (628, 164)))
+    flat("new paving", "paving", 0.312, ((653, 135), (707, 124), (724, 203), (705, 201), (690, 159), (627, 164)))
+    flat("new paving", "paving", 0.313, ((608, 44), (632, 40), (653, 136), (628, 164)))
     court = Line(*COURT_WALL, (590, 100))
     court.panels(0, 4.9)
     court.hedge(0.2, 4.7)
@@ -194,7 +318,8 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, place, 
         x, y = court.at(along, 0.55)
         plant(palms[int(along) % 2], x, 0.3, -y, 0.62)
     disc(court, 12.05, 2.1, 0.09, "frame", 0.475)
-    hump((641, 128), (612, 136))
+    for breaker in BREAKERS:
+        hump(*breaker)
     # Block C's side of the gate: a panel wall over a long planter.
     gate_side = Line((589, 22), (595, 62), (620, 40))
     gate_side.panels(0, gate_side.long, 2.2, lit=False)
@@ -209,7 +334,6 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, place, 
     disc(passage, passage.long - 2.2, 1.95, 0.24, "red", 0.13)
     disc(passage, passage.long - 2.2, 1.95, 0.19, "frame", 0.135)
     disc(passage, passage.long - 2.2, 1.95, 0.15, "red", 0.14)
-    hump((674, 131), (678, 157))
     nook = Line(*NOOK_WALL, (690, 170))
     # The corner: lit slots in the wall behind a curved bench of planting, a pot at each end.
     nook.box("post", 0, 4.6, 0.25, 2.45, -0.05, 0.12)
@@ -248,9 +372,6 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, place, 
     nook.box("granite", 11.8, nook.long, 0.25, 0.62, 1.05, 0.16)
     nook.box("soil", 11.8, nook.long, 0.25, 0.56, 0.6, 0.9)
     nook.green(11.9, nook.long - 0.1, 0.6, 0.56, 0.6, 0.4)
-    hump((696, 190), (720, 184))
-    x, y = ground(724, 236)
-    car(x, y, nook.turn, "aeb4ba")
 
     # ------------------------------------------------ the lane opposite Blocks E and D
     flat("lane verge", "paving", 0.314, ((733, 262), (752, 262), (766, 300), (757, 345), (742, 381), (727, 372), (707, 300)))
@@ -355,8 +476,8 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, place, 
     C = "C ground"
     corners = [(445, 122), (595, 70), (608, 135), (528, 160), (538, 255), (495, 270)]
     middle = (565, 118)
-    for a, b, open_side in ((0, 1, False), (1, 2, True), (2, 3, True), (3, 4, False), (4, 5, False), (5, 0, False)):
-        line = Line(corners[a], corners[b], middle, C)
+    for a, b, open_side in ((0, 1, False), (1, 2, True), (2, 3, True), (3, 4, True), (4, 5, False), (5, 0, True)):
+        line = Line(corners[a], corners[b], middle if a < 3 else (500, 200), C)
         if open_side:
             bays = max(1, round(line.long / 4.4))
             for i in range(bays + 1):
@@ -368,7 +489,11 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, place, 
             line.box("E plaster", 0, line.long, 0.25, BASE + 0.02, 0.12, 0.24)
     flat("C floor", "bay floor", 0.42, ((594, 72), (606.5, 134), (528, 159), (505, 160), (505, 103)))
     flat("C ceiling", "white", BASE - 0.06, ((594, 72), (606.5, 134), (528, 159), (505, 160), (505, 103)))
-    back = Line((505, 100), (505, 172), middle, C)
+    wing = ((447, 123), (505, 103), (505, 160), (527.5, 160.5), (537, 254), (496, 268.5))
+    flat("C wing floor", "bay floor", 0.42, wing)
+    flat("C wing ceiling", "white", BASE - 0.06, wing)
+    under_block_c()
+    back = Line((505, 100), (505, 150), middle, C)
     back.box("white", 0, back.long, 0.3, BASE, 0.0, 0.2)
     for px, py in ((582, 90), (588, 122), (560, 100), (563, 134), (532, 122)):
         x, y = ground(px, py)
@@ -424,11 +549,11 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, place, 
             box("lantern", lx, ly, turn, 0.19, 0.19, 3.1, 3.42)
             lamp("POINT", place(lx, 3.27, -ly), 90, (1, 0.86, 0.72), shadow_soft_size=0.12)
     # Hedge round the lawn, and red posts with an angular black railing towards Block E's driveway.
-    for a, b in (((579, 184), (581, 250)), ((594, 184), (579, 184))):
-        edge = Line(a, b, (560, 260) if a[0] == 579 else (590, 170))
+    for a, b in (((576.8, 185), (576.8, 250)), ((594, 184), (577, 184))):
+        edge = Line(a, b, (560, 220) if a[0] < 577 else (590, 170))
         edge.box("kerb", 0, edge.long, 0.25, 0.55, 0.1, 0.14)
         edge.green(0.1, edge.long - 0.1, -0.25, 0.5, 0.6, 0.38)
-    fence = Line((581, 251.5), (601, 250), (590, 270))
+    fence = Line((577, 251.5), (601, 250), (590, 270))
     fence.box("kerb", 0, fence.long, 0.25, 0.8, 0, 0.2)
     for i in range(3):
         u = i * fence.long / 2
@@ -441,8 +566,11 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, place, 
         d = ((x2 - x1), (y2 - y1), 0.8)
         points = [(x + ox, y + oy, up) for x, y, up in ((x1, y1, 0.95), (x2, y2, 1.75)) for ox, oy in ((-0.015, -0.015), (0.015, -0.015), (0.015, 0.015), (-0.015, 0.015))]
         add_mesh("fence bar", points, [(k, (k + 1) % 4, 4 + (k + 1) % 4, 4 + k) for k in range(4)], materials["iron"])
-    x, y = ground(588, 234)
-    plant(palms[0], x, 0.45, -y, 0.8)
+    for i, px in enumerate((580, 587, 593.5)):  # Palms where the lawn meets the drive.
+        x, y = ground(px, 180.5)
+        plant(palms[i % 2], x, 0.3, -y, 0.62)
+    basement_ramp()
+    cottage()
 
     # ------------------------------------------------ Block F's own drives: covers, tanks, cars and signs
     for x, y, wide, deep in ((-14.5, 16.0, 1.4, 0.9), (-13.0, 16.0, 1.4, 0.9), (6.5, 14.6, 1.6, 0.8), (18.6, 16.2, 1.3, 0.9), (20.1, 16.2, 1.3, 0.9), (-20.6, 21.0, 1.5, 0.9)):

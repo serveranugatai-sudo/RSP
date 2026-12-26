@@ -133,6 +133,29 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, parked,
     ring = BANK + BANK[:1]
     paints = ("paint blue", "paint green", "paint cream", "paint ochre", "paint cream", "paint pink")
     for i, (x, y, turn) in enumerate(along(ring, 3.0)):
+        if x > -112 and y < 9:  # The tall wall opposite Blocks A, B and C, from the video of the drive under Block C.
+            away = 1 if (x + 130) * -math.sin(turn) + (y + 20) * math.cos(turn) > 0 else -1
+
+            def out(d, along=0.0):
+                return x + math.cos(turn) * along - math.sin(turn) * d * away, y + math.sin(turn) * along + math.cos(turn) * d * away
+
+            box("panel", x, y, 1.65, 3.12, 3.0, 0.2, turn)
+            box("brown", *out(0.06), 2.35, 3.12, 0.16, 0.3, turn)
+            box("brown", *out(0.06), 1.3, 0.36, 2.1, 0.3, turn)
+            box("kerb", x, y, 3.17, 3.14, 0.07, 0.3, turn)
+            box("brown", *out(0.42), 0.6, 3.12, 0.8, 0.6, turn)
+            box("skirting", *out(0.43), 0.28, 3.13, 0.2, 0.62, turn)
+            for k in range(7):
+                px, py = out(0.45, -1.3 + k * 0.43)
+                plant(bushes[(i + k) % 3], px, 0.98, -py, 0.42)
+            for up in (3.35, 3.95):
+                box("iron", x, y, up, 3.1, 0.05, 0.05, turn)
+            for k in range(14):
+                box("iron", *out(0, -1.45 + k * 0.22), 3.65, 0.025, 0.85, 0.025, turn)
+            if i % 2 == 0:
+                slim = plant(trees[i % 4], *(lambda p: (p[0], 0.2, -p[1]))(out(-1.2)), 1.0)
+                slim.scale.x, slim.scale.y, slim.scale.z = 0.34, 0.34, 1.15
+            continue
         if near(x, y, 0.3):
             continue
         if x > -112 or y > 8:

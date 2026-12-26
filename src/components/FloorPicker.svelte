@@ -1,11 +1,14 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { fade } from 'svelte/transition';
-  import { blendAt, clockText, HOURS, indiaTime, momentAt, nameAt, nearest, sunTimes, type Hour } from '../lib/day';
+  import { cubicOut } from 'svelte/easing';
+  import { crossfade, fade, fly } from 'svelte/transition';
+  import { blendAt, clockText, HOURS, indiaTime, momentAt, nameAt, nearest, sunTimes, toneAt, type Hour } from '../lib/day';
   import project from '../lib/project.json';
-  import { skyCamera } from '../lib/camera';
+  import flat from '../lib/flat-1105.json';
+  import { clubCamera, contains, skyCamera, stillCamera, towerCamera, type Camera, type Point } from '../lib/camera';
   import { outlinesFrom, placeAt } from '../lib/sky';
-  import { createTurn, floorAt, imageUrl, pictureUrl, type Turn } from '../lib/turn';
+  import SiteMap from './SiteMap.svelte';
+  import { createTurn, flatOutline, floorAt, imageUrl, pictureUrl, type Turn } from '../lib/turn';
 
   let { initialPlace = null, initialFloor = null }: { initialPlace?: string | null; initialFloor?: number | null } = $props();
 
@@ -55,24 +58,36 @@
   let skyStatus = $state<'loading' | 'ready' | 'failed'>('loading');
   let clubStatus = $state<'loading' | 'ready' | 'failed'>('loading');
   let outlines = $state.raw(outlinesFrom(skyCamera(0)));
+  /** Where each turning view is seen from now, for the small map. */
+  let cameras = $state.raw({ sky: skyCamera(0), tower: towerCamera(0), club: clubCamera(0) });
+  /** People who have turned a view once need no more telling. */
+  let turned = $state(false);
   let reducedMotion = false;
   let journey = 0;
   let layer = 0;
   const raise = () => ++layer;
 
+  /** The gold marker slides from the old choice to the new one. */
+  const [leave, land] = crossfade({ duration: () => (reducedMotion ? 0 : 320), easing: cubicOut });
+
   const marked = $derived(hovered ?? selected);
+  /** Wide screens trim the top and bottom of a picture. Block E stands high in its own, so there the bottom goes. */
+  const middleOf = (id: string | null) => (id === 'E' ? 20 : 50);
   const floorPath = (floor: number) => `/floor/${floor}/`;
   const placePath = (id: string | null) => (id ? `/block/${id.toLowerCase()}/` : '/');
   const still = (id: string | null, isSmall: boolean, hour: Hour) =>
     id === TOWER ? imageUrl(hour, 0, isSmall) : pictureUrl(hour, isSmall, `${id ?? 'sky'}.webp`);
   /** Still pictures on the stage, once loaded: one, and how much of a later one lies over it. */
   let light = $state.raw<{ at: string | null; from: Hour; to: Hour; share: number } | null>(null);
+  const sunny = $derived(time > sun[0] - 0.1 && time < sun[1] + 0.1);
+  const thumb = (id: string) => `/thumbs/${sunny ? 'day' : 'night'}/${id}.webp`;
+  const camera = $derived(shown === null ? cameras.sky : shown === TOWER ? cameras.tower : shown === CLUB ? cameras.club : stillCamera(shown));
   /** The bar's colours: night at both ends, the sun's hours in between. */
   const track = $derived.by(() => {
     const [rise, set] = sun;
     const stops: [number, string][] = [
-      [rise - 1.1, '#17223f'], [rise - 0.3, '#5d5a86'], [rise + 0.2, '#f0a070'], [rise + 1.6, '#f3d9a4'], [12, '#9cc7ec'],
-      [set - 1.6, '#f3d9a4'], [set - 0.2, '#ee8a4e'], [set + 0.4, '#6b5688'], [set + 1.1, '#17223f'],
+      [rise - 1.1, '#241d1a'], [rise - 0.3, '#7a5a55'], [rise + 0.2, '#f0a070'], [rise + 1.6, '#f3d9a4'], [12, '#f6ead2'],
+      [set - 1.6, '#f3d9a4'], [set - 0.2, '#ee8a4e'], [set + 0.4, '#7d5350'], [set + 1.1, '#241d1a'],
     ];
     return `linear-gradient(90deg, ${stops.map(([at, color]) => `${color} ${((at / 24) * 100).toFixed(1)}%`).join(', ')})`;
   });
@@ -81,6 +96,18 @@
     shown === TOWER && status === 'ready' ? turn : shown === null && skyStatus === 'ready' ? sky : shown === CLUB && clubStatus === 'ready' ? club : undefined,
   );
   const heading = $derived(selected ? `Floor ${selected}` : place ? nameOf(place) : 'Choose your block');
+
+  /** Where the finished flat is on the building, while its floor is chosen. */
+  const flatPath = `/flat/${flat.id}/`;
+  const flatOn = (camera: Camera) => flatOutline(camera, flat.floor, flat.outside as Point[]);
+  let overFlat = $state(false);
+  const home = $derived(shown === TOWER && status === 'ready' && selected === flat.floor && !flying ? flatOn(cameras.tower) : []);
+  const homeTag = $derived.by(() => {
+    if (!home.length || !stageWidth) return null;
+    const scale = Math.max(stageWidth / (small ? 1000 : 1600), stageHeight / 1000);
+    const x = home.reduce((sum, p) => sum + p[0], 0) / home.length;
+    return { x: Math.min(Math.max((x - 800) * scale + stageWidth / 2, 60), stageWidth - 60), y: (Math.min(...home.map((p) => p[1])) - 500) * scale + stageHeight / 2 };
+  });
 
   /** Block names on the sky picture, kept inside the visible part of it. */
   const tags = $derived.by(() => {
@@ -124,9 +151,13 @@
         canvas,
         small,
         reducedMotion,
-        pick: (camera, x, y) => floorAt(camera, x, y, total),
-        onHover: (floor) => (hovered = floor),
-        onSelect: (floor) => go(TOWER, floor),
+        pick: (camera, x, y) => (selected === flat.floor && contains(flatOn(camera), x, y) ? 'flat' : floorAt(camera, x, y, total)),
+        onHover: (spot) => {
+          overFlat = spot === 'flat';
+          hovered = spot === 'flat' ? flat.floor : spot;
+        },
+        onSelect: (spot) => (spot === 'flat' ? location.assign(flatPath) : go(TOWER, spot)),
+        onMove: (tower) => (cameras = { ...cameras, tower }),
         onLabel: (x, y) => {
           const limit = canvas.clientWidth - label.offsetWidth - 8;
           label.style.transform = `translate(${Math.min(x + 10, limit)}px, ${y}px) translateY(-50%)`;
@@ -155,7 +186,10 @@
           if (id) prepare(id);
         },
         onSelect: (id) => go(id),
-        onMove: (camera) => (outlines = outlinesFrom(camera)),
+        onMove: (sky) => {
+          outlines = outlinesFrom(sky);
+          cameras = { ...cameras, sky };
+        },
         onReady: () => (skyStatus = 'ready'),
         onError: () => {
           skyStatus = 'failed';
@@ -180,6 +214,7 @@
         pick: () => null,
         onHover: () => {},
         onSelect: () => {},
+        onMove: (club) => (cameras = { ...cameras, club }),
         onReady: () => (clubStatus = 'ready'),
         onError: () => (clubStatus = 'failed'),
       });
@@ -347,45 +382,19 @@
 </script>
 
 <main class="page">
-  <header class="px-5 pt-5 md:px-10 md:pt-8 lg:absolute lg:z-10">
-    <a href="/" onclick={(e) => follow(e, null)} class="font-sign text-2xl leading-none tracking-wide uppercase md:text-3xl">
-      {project.name}
-    </a>
-    <p class="mt-1 text-stone">{project.location}</p>
+  <header>
+    <a href="/" onclick={(e) => follow(e, null)}>{project.name}</a>
+    <p>{project.location}</p>
   </header>
 
-  <div class="sun" class:invisible={!mounted}>
-    <div class="flex items-center justify-between gap-3">
-      <p class="tabular-nums"><strong class="font-medium">{clockText(time)}</strong> <span class="text-stone">{nameAt(time, sun)}</span></p>
-      <button type="button" class="now" aria-pressed={picked === null} onclick={() => (picked = null)}>{picked === null ? 'Live in Ranchi' : 'Back to now'}</button>
-    </div>
-    <input
-      type="range"
-      min="0"
-      max="1439"
-      step="1"
-      aria-label="Time of day"
-      aria-valuetext="{clockText(time)}, {nameAt(time, sun)}"
-      style:--track={track}
-      value={Math.floor(time * 60)}
-      oninput={(e) => (picked = e.currentTarget.valueAsNumber / 60)}
-      onpointerenter={prepareDay}
-      onpointerdown={prepareDay}
-      onfocus={prepareDay}
-    />
-    <div class="ends" aria-hidden="true">
-      <span style:left="{(sun[0] / 24) * 100}%">Sunrise</span>
-      <span style:left="{(sun[1] / 24) * 100}%">Sunset</span>
-    </div>
-  </div>
-
-  <div class="stage" bind:clientWidth={stageWidth} bind:clientHeight={stageHeight}>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="stage" style:--tone={toneAt(moment)} onpointerdown={() => (turned = true)} onwheel={() => (turned = true)} bind:clientWidth={stageWidth} bind:clientHeight={stageHeight}>
     <div class="stills">
       {#if light}
         {#each [light.at] as at (at)}
           <!-- The new place fades in above the old one, which goes once it is covered. -->
           {@const pace = flying || reducedMotion ? 0 : 600}
-          <div class="place" style:z-index={raise()} in:fade={{ duration: pace }} out:fade={{ delay: pace, duration: 0 }}>
+          <div class="place" style:z-index={raise()} style:--middle="{middleOf(at)}%" in:fade={{ duration: pace }} out:fade={{ delay: pace, duration: 0 }}>
             {#each HOURS as hour (hour)}
               {#if hour === light.from || hour === light.to}
                 {@const share = hour === light.to ? light.share : 1}
@@ -408,7 +417,7 @@
     <canvas bind:this={skyCanvas} class:ready={skyStatus === 'ready' && shown === null} aria-hidden="true"></canvas>
     <canvas bind:this={clubCanvas} class:ready={clubStatus === 'ready' && shown === CLUB} aria-hidden="true"></canvas>
     {#if shown === null}
-      <!-- The same places are links in the panel, for keyboards and screen readers. -->
+      <!-- The same places are links in the menu, for keyboards and screen readers. -->
       <svg class="sky" class:live={skyStatus === 'ready'} class:away={flying} viewBox={small ? '300 0 1000 1000' : '0 0 1600 1000'} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
         {#each outlines as { id, points } (id)}
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -427,58 +436,78 @@
     {/if}
 
     <canvas bind:this={canvas} class:ready={status === 'ready' && shown === TOWER} aria-hidden="true"></canvas>
-    <div bind:this={label} class="label" class:shown={status === 'ready' && shown === TOWER && marked} aria-hidden="true">
+    <div bind:this={label} class="label" class:shown={status === 'ready' && shown === TOWER && marked && !(small && homeTag)} aria-hidden="true">
       Floor {marked ?? ''}
     </div>
+    {#if homeTag}
+      <svg class="home" class:hot={overFlat} viewBox={small ? '300 0 1000 1000' : '0 0 1600 1000'} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <polygon points={home.map((p) => p.map((n) => n.toFixed(1)).join()).join(' ')} />
+      </svg>
+      <!-- The menu has the same link, for keyboards and screen readers. -->
+      <a class="home-tag" class:hot={overFlat} href={flatPath} tabindex="-1" aria-hidden="true" style:transform="translate({homeTag.x}px, {homeTag.y}px) translate(-50%, -100%) translateY(-0.5rem)">Flat {flat.id}</a>
+    {/if}
     <!-- svelte-ignore a11y_media_has_caption -->
-    <video bind:this={film} class:flying muted playsinline disablepictureinpicture preload="none" aria-hidden="true" tabindex="-1"></video>
+    <video bind:this={film} class:flying style:--middle="{middleOf(flying ? place : shown)}%" muted playsinline disablepictureinpicture preload="none" aria-hidden="true" tabindex="-1"></video>
 
-    <div class="controls">
-      {#if turning && !flying}
-        <button type="button" aria-label="Turn left" onclick={() => turning?.turnBy(1 / 12)}>
+    {#if turning && !flying}
+      <div class="turns">
+        {#if !turned}<p class="hint" out:fade={{ duration: 200 }}>Drag to look round</p>{/if}
+        <button type="button" class="turn" aria-label="Turn left" onclick={() => turning?.turnBy(1 / 12)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
         </button>
-        <span class="max-sm:hidden lg:hidden">Drag to turn</span>
-        <span class="max-lg:hidden">Drag or scroll to turn</span>
-        <button type="button" aria-label="Turn right" onclick={() => turning?.turnBy(-1 / 12)}>
+        <button type="button" class="turn" aria-label="Turn right" onclick={() => turning?.turnBy(-1 / 12)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
         </button>
-      {/if}
+      </div>
+    {/if}
+
+    <div class="map">
+      <SiteMap current={place} {pointed} {camera} onpoint={(id) => (pointed = id)} onpick={(id) => go(id)} />
     </div>
     <p class="note">Artist's impression</p>
   </div>
 
-  <section class="panel" aria-label={place ? heading : 'Blocks'}>
-    <a
-      href="/"
-      class="mb-3 inline-flex min-h-11 items-center self-start underline decoration-line underline-offset-4 hover:decoration-lamp"
-      class:invisible={!place}
-      class:max-lg:hidden={!place}
-      onclick={(e) => follow(e, null)}
-    >
-      All blocks
-    </a>
-    <h1 class="font-sign text-5xl leading-none text-balance lg:text-6xl">{heading}</h1>
-    <p class="mt-3 max-w-[38ch] text-stone" aria-live="polite">
-      {#if selected}
-        The floor plan and flat details for floor {selected} will appear here once they are added.
-      {:else if place === TOWER}
-        {total} floors above the parking level. Pick one below{status === 'failed' ? '' : ', or tap it on the tower'}.
-      {:else if place === 'Club'}
-        Beside Block F, with its own lawn in front.{clubStatus === 'failed' ? '' : ' Drag to see it from every side.'}
-      {:else if place}
-        Details for {nameOf(place)} will appear here once they are added.
-      {:else}
-        Pick one below, or tap it in the picture, to fly down to it.
+  <!-- Over the picture on a wide screen, each part in its own corner; under it on a phone. -->
+  <div class="menus">
+    <section class="title" aria-label={place ? heading : 'Blocks'}>
+      {#key place}
+        <div in:fly={{ y: 14, duration: mounted && !reducedMotion ? 420 : 0 }}>
+          <h1>{heading}</h1>
+          <p class="about" aria-live="polite">
+            {#if selected === flat.floor}
+              Flat {flat.id} is ready to walk through.
+            {:else if selected}
+              The flat plans for this one are not here yet.
+            {:else if place === TOWER}
+              {total} floors. Pick one{status === 'failed' ? '' : ' here or on the building'}.
+            {:else if place === CLUB}
+              Beside Block F, with a pool and its own lawn.
+            {:else if place}
+              {project.places.find((spot) => spot.id === place)?.about}. Its flats are not here yet.
+            {:else}
+              Pick one to see it up close.
+            {/if}
+          </p>
+        </div>
+      {/key}
+      {#if !place}
+        <a href="/tour/" class="flat">
+          <img src="/tour/card.webp" alt="" width="4" height="3" />
+          <span><strong>Walk in from Gate 3</strong><small>Past the temple to Block F's lobby</small></span>
+        </a>
+      {:else if selected === flat.floor}
+        <a href="/flat/{flat.id}/" class="flat">
+          <img src="/flat/{flat.id}/card.webp" alt="" width="4" height="3" />
+          <span><strong>Flat {flat.id}</strong><small>{flat.type}. Step in and look round</small></span>
+        </a>
       {/if}
-    </p>
+    </section>
 
     {#if place === TOWER}
-      <nav class="mt-6 grid grid-cols-6 gap-2 lg:grid-cols-3" aria-label="Choose a floor">
+      <nav class="floors" aria-label="Choose a floor">
         {#each floors as floor (floor)}
           <a
             href={floorPath(floor)}
-            class="key"
             class:hot={hovered === floor}
             aria-label="Floor {floor}"
             aria-current={selected === floor ? 'page' : undefined}
@@ -486,64 +515,250 @@
             onpointerenter={(e) => e.pointerType === 'mouse' && (hovered = floor)}
             onpointerleave={() => (hovered = null)}
           >
-            {floor}
-          </a>
-        {/each}
-      </nav>
-    {:else}
-      <nav class="mt-6 grid grid-cols-6 gap-2 lg:grid-cols-3" aria-label="Choose a block">
-        {#each project.places as { id, name } (id)}
-          <a
-            href={placePath(id)}
-            class="key"
-            class:wide={id === 'Club'}
-            class:hot={pointed === id}
-            aria-label={name}
-            aria-current={place === id ? 'page' : undefined}
-            onclick={(e) => follow(e, id)}
-            onpointerenter={(e) => {
-              if (e.pointerType !== 'mouse') return;
-              pointed = id;
-              prepare(id);
-            }}
-            onpointerleave={() => (pointed = null)}
-          >
-            {id === 'Club' ? name : id}
+            {#if selected === floor}<i in:land={{ key: 'floor' }} out:leave={{ key: 'floor' }}></i>{/if}<span>{floor}</span>
           </a>
         {/each}
       </nav>
     {/if}
-  </section>
+
+    <nav class="blocks" aria-label="Choose a block">
+      <a href="/" aria-label="All blocks from the air" aria-current={place ? undefined : 'page'} onclick={(e) => follow(e, null)}>
+        {#if !place}<i in:land={{ key: 'block' }} out:leave={{ key: 'block' }}></i>{/if}<span>All</span>
+      </a>
+      {#each project.places as { id, name, about } (id)}
+        <a
+          href={placePath(id)}
+          class:hot={pointed === id}
+          aria-label={name}
+          aria-current={place === id ? 'page' : undefined}
+          onclick={(e) => follow(e, id)}
+          onpointerenter={(e) => {
+            if (e.pointerType !== 'mouse') return;
+            pointed = id;
+            prepare(id);
+          }}
+          onpointerleave={() => (pointed = null)}
+        >
+          {#if place === id}<i in:land={{ key: 'block' }} out:leave={{ key: 'block' }}></i>{/if}<span>{id === CLUB ? 'Club house' : id}</span>
+          <span class="peek" aria-hidden="true">
+            <img src={thumb(id)} alt="" width="4" height="3" loading="lazy" />
+            <strong>{name}</strong><small>{about}</small>
+          </span>
+        </a>
+      {/each}
+    </nav>
+
+    <div class="sun" class:invisible={!mounted}>
+      <p class="clock"><strong>{clockText(time)}</strong><span>{nameAt(time, sun)}</span></p>
+      <div class="bar">
+        <input
+          type="range"
+          min="0"
+          max="1439"
+          step="1"
+          aria-label="Time of day"
+          aria-valuetext="{clockText(time)}, {nameAt(time, sun)}"
+          style:--track={track}
+          value={Math.floor(time * 60)}
+          oninput={(e) => (picked = e.currentTarget.valueAsNumber / 60)}
+          onpointerenter={prepareDay}
+          onpointerdown={prepareDay}
+          onfocus={prepareDay}
+        />
+        <div class="ends" aria-hidden="true">
+          <span style:left="{(sun[0] / 24) * 100}%">Sunrise</span>
+          <span style:left="{(sun[1] / 24) * 100}%">Sunset</span>
+        </div>
+      </div>
+      <button type="button" class="now" aria-pressed={picked === null} onclick={() => (picked = null)}>{picked === null ? 'Live' : 'Now'}</button>
+    </div>
+  </div>
 </main>
 
 <style>
+  /* The picture fills the screen. On a phone the menus sit in one strip below it. */
   .page {
     position: relative;
-    min-height: 100dvh;
-    display: flex;
-    flex-direction: column;
-    background: linear-gradient(#0b1428, #182c56 60%, #26365a 80%, #1b2330);
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    height: 100dvh;
+    min-height: 30rem;
+    overflow: hidden;
+    background: var(--bg);
+  }
+  header {
+    position: absolute;
+    z-index: 2;
+    top: calc(0.9rem + env(safe-area-inset-top));
+    left: calc(1.1rem + env(safe-area-inset-left));
+    max-width: calc(100% - 8rem);
+    color: #fff;
+    text-shadow: 0 1px 10px #000a;
+    pointer-events: none;
+  }
+  header a {
+    pointer-events: auto;
+    font-family: var(--font-sign);
+    font-size: 1.5rem;
+    line-height: 1;
+    text-wrap: balance;
+  }
+  header a:focus-visible {
+    outline-color: #fff;
+  }
+  header p {
+    margin-top: 0.3rem;
+    font-size: 0.875rem;
+    line-height: 1.3;
   }
   .stage {
     position: relative;
-    height: 52dvh;
-    min-height: 320px;
     overflow: hidden;
+    background: #a3937f;
   }
-  /* Keeps the title readable and softens the top edge of the picture. */
+  /* Keeps the words readable on a bright sky. */
   .stage::after {
     content: '';
     position: absolute;
     inset: 0 0 auto;
-    height: 7%;
-    background: linear-gradient(#0b1428, #0b142800);
+    height: 8rem;
+    background: linear-gradient(#0f0c0a99, #0f0c0a00);
     pointer-events: none;
   }
-  .panel {
-    padding: 1.25rem 1.25rem calc(1.5rem + env(safe-area-inset-bottom));
-    background: var(--color-night);
-    flex: 1;
+  .menus {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.7rem;
+    padding: 0.8rem 0.9rem calc(0.6rem + env(safe-area-inset-bottom));
+    background: var(--bg);
   }
+  .menus,
+  .floors,
+  .blocks,
+  .flat,
+  .sun,
+  .turn {
+    transition: background-color 500ms ease-out;
+  }
+
+  .title {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+  }
+  h1 {
+    font-family: var(--font-sign);
+    font-size: 1.875rem;
+    line-height: 1;
+    text-wrap: balance;
+  }
+  .about {
+    margin-top: 0.25rem;
+    color: var(--quiet);
+    font-size: 0.9375rem;
+    line-height: 1.35;
+    text-wrap: balance;
+  }
+  /* On a phone the way into the flat is a button. */
+  .flat {
+    flex: none;
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    border-radius: 2rem;
+    background: var(--gold);
+    color: var(--on-lamp);
+  }
+  .flat img,
+  .flat small {
+    display: none;
+  }
+  strong {
+    font-family: var(--font-sign);
+    font-weight: 600;
+  }
+  .flat strong {
+    font-size: 1.25rem;
+    line-height: 1.1;
+  }
+
+  .floors,
+  .blocks {
+    display: flex;
+    font-family: var(--font-sign);
+    font-size: 1.25rem;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .floors {
+    gap: 0.4rem;
+    margin-inline: -0.9rem;
+    padding-inline: 0.9rem;
+  }
+  .floors a,
+  .blocks a {
+    display: grid;
+    place-items: center;
+    flex: 1 0 auto;
+    min-width: 2.5rem;
+    height: 2.75rem;
+    border-radius: 0.5rem;
+    transition: background-color 150ms ease-out;
+  }
+  .floors a {
+    min-width: 2.75rem;
+    background: var(--raised);
+  }
+  .blocks {
+    border-radius: 0.6rem;
+    background: var(--raised);
+  }
+  .blocks a {
+    min-width: 0;
+    padding-inline: 0.3rem;
+  }
+  .floors a.hot,
+  .blocks a.hot {
+    background: var(--line);
+  }
+  .floors a,
+  .blocks a {
+    position: relative;
+    isolation: isolate;
+  }
+  .floors i,
+  .blocks i {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--gold);
+    box-shadow:
+      inset 0 1px 0 #fff8,
+      0 2px 14px #e9bd6c59;
+  }
+  .floors a[aria-current],
+  .blocks a[aria-current] {
+    color: var(--on-lamp);
+  }
+  .floors a:focus-visible,
+  .blocks a:focus-visible {
+    outline-offset: -3px;
+  }
+  .floors a[aria-current]:focus-visible,
+  .blocks a[aria-current]:focus-visible {
+    outline-color: var(--on-lamp);
+  }
+  .peek {
+    display: none;
+  }
+
   canvas,
   video,
   .sky,
@@ -558,8 +773,10 @@
   .stills img,
   video {
     object-fit: cover;
+    object-position: 50% var(--middle, 50%);
   }
-  .stills {
+  .stills,
+  .place {
     isolation: isolate;
   }
   video {
@@ -568,132 +785,7 @@
   }
   video.flying {
     visibility: visible;
-  }
-  .sky polygon {
-    fill: #ffcb6b00;
-    stroke: #ffcb6b00;
-    stroke-width: 3;
-    stroke-linejoin: round;
-    cursor: pointer;
-    transition:
-      fill 150ms ease-out,
-      stroke 150ms ease-out;
-  }
-  /* Once the picture can turn, it handles the pointer itself. */
-  .sky.live {
-    pointer-events: none;
-  }
-  .sky polygon.hot {
-    fill: #ffcb6b47;
-    stroke: var(--color-lamp);
-  }
-  .tag {
-    position: absolute;
-    top: 0;
-    left: 0;
-    min-width: 1.9rem;
-    padding: 0.2rem 0.55rem;
-    border-radius: 4px;
-    background: #0e1522d9;
-    font-weight: 500;
-    text-align: center;
-    white-space: nowrap;
-    pointer-events: none;
-    transition:
-      background-color 150ms ease-out,
-      color 150ms ease-out;
-  }
-  .tag.hot {
-    background: var(--color-lamp);
-    color: #1d1508;
-  }
-  .away {
-    visibility: hidden;
-  }
-  .place {
-    isolation: isolate;
-  }
-  .sun {
-    margin: 0.9rem 1.25rem;
-    padding: 0.55rem 0.9rem 0.45rem;
-    border-radius: 8px;
-    background: #0e1522d9;
-  }
-  .now {
-    min-height: 2rem;
-    padding: 0 0.7rem;
-    border-radius: 6px;
-    background: var(--color-dusk);
-    font-size: 0.875rem;
-    white-space: nowrap;
-    cursor: pointer;
-    transition: background-color 150ms ease-out;
-  }
-  .now:hover {
-    background: var(--color-line);
-  }
-  .now[aria-pressed='true'] {
-    background: none;
-    padding-inline: 0;
-    color: var(--color-stone);
-    cursor: default;
-  }
-  .now[aria-pressed='true']::before {
-    content: '';
-    display: inline-block;
-    width: 0.5rem;
-    height: 0.5rem;
-    margin-right: 0.45rem;
-    border-radius: 50%;
-    background: var(--color-lamp);
-  }
-  .sun input {
-    display: block;
-    width: 100%;
-    height: 2.25rem;
-    margin: 0;
-    appearance: none;
-    background: none;
-    cursor: pointer;
-    touch-action: none;
-  }
-  .sun input::-webkit-slider-runnable-track {
-    height: 0.6rem;
-    border-radius: 0.3rem;
-    background: var(--track);
-  }
-  .sun input::-moz-range-track {
-    height: 0.6rem;
-    border-radius: 0.3rem;
-    background: var(--track);
-  }
-  .sun input::-webkit-slider-thumb {
-    appearance: none;
-    width: 1.5rem;
-    height: 1.5rem;
-    margin-top: -0.45rem;
-    border: 3px solid #0e1522;
-    border-radius: 50%;
-    background: var(--color-lamp);
-  }
-  .sun input::-moz-range-thumb {
-    box-sizing: border-box;
-    width: 1.5rem;
-    height: 1.5rem;
-    border: 3px solid #0e1522;
-    border-radius: 50%;
-    background: var(--color-lamp);
-  }
-  .ends {
-    position: relative;
-    height: 1.1rem;
-    margin-top: -0.4rem;
-    font-size: 0.8125rem;
-    color: var(--color-stone);
-  }
-  .ends span {
-    position: absolute;
-    translate: -50%;
+    transition: object-position 1500ms ease-in-out;
   }
   canvas {
     opacity: 0;
@@ -707,41 +799,128 @@
   canvas:active {
     cursor: grabbing !important;
   }
-  .controls {
+  .sky polygon {
+    fill: #e9bd6c00;
+    stroke: #e9bd6c00;
+    stroke-width: 3;
+    stroke-linejoin: round;
+    cursor: pointer;
+    transition:
+      fill 150ms ease-out,
+      stroke 150ms ease-out;
+  }
+  /* Once the picture can turn, it handles the pointer itself. */
+  .stage > :is(.stills, canvas, video) {
+    filter: var(--tone);
+    transition: filter 500ms linear;
+  }
+  .sky.live {
+    pointer-events: none;
+  }
+  .home {
     position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .home polygon {
+    fill: #ffffff1f;
+    stroke: #fff;
+    stroke-width: 3.5;
+    stroke-linejoin: round;
+    filter: drop-shadow(0 0 5px #000a);
+    transition: fill 150ms ease-out;
+  }
+  .home.hot polygon {
+    fill: #ffffff52;
+  }
+  .home-tag {
+    position: absolute;
+    top: 0;
+    left: 0;
+    padding: 0.35rem 0.8rem;
+    border-radius: 0.6rem;
+    background: #fff;
+    box-shadow: 0 3px 14px #0007;
+    color: #231d17;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .home-tag::before {
+    content: '';
+    position: absolute;
+    inset: -0.5rem -0.2rem;
+  }
+  .home-tag:hover,
+  .home-tag.hot {
+    background: var(--color-lamp);
+  }
+  .sky polygon.hot {
+    fill: #e9bd6c47;
+    stroke: var(--color-lamp);
+  }
+  .tag,
+  .label {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border-radius: 0.5rem;
+    font-weight: 500;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .tag {
+    min-width: 2rem;
+    padding: 0.2rem 0.6rem;
+    background: #16120ee0;
+    box-shadow: var(--rim);
+    text-align: center;
+    transition:
+      background-color 150ms ease-out,
+      color 150ms ease-out;
+  }
+  .tag.hot,
+  .label {
+    background: var(--color-lamp);
+    color: var(--on-lamp);
+  }
+  .label {
+    padding: 0.3rem 0.7rem;
+    opacity: 0;
+    transition: opacity 150ms ease-out;
+  }
+  .label.shown {
+    opacity: 1;
+  }
+  .away {
+    visibility: hidden;
+  }
+
+  .turns {
+    position: absolute;
+    z-index: 1;
+    right: calc(0.75rem + env(safe-area-inset-right));
     bottom: 0.75rem;
-    right: 1rem;
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    white-space: nowrap;
-    text-shadow: 0 1px 6px #000a;
+    gap: 0.5rem;
+    pointer-events: none;
   }
-  @media (min-width: 640px) {
-    .controls {
-      right: 50%;
-      translate: 50%;
-    }
-  }
-  .controls button {
+  .turn {
     display: grid;
     place-items: center;
     width: 2.75rem;
     height: 2.75rem;
     border-radius: 50%;
-    background: #0e1522cc;
+    background: var(--glass);
+    -webkit-backdrop-filter: var(--frost);
+    backdrop-filter: var(--frost);
+    box-shadow: var(--rim);
     cursor: pointer;
-    transition:
-      background-color 150ms ease-out,
-      transform 120ms ease-out;
+    pointer-events: auto;
   }
-  .controls button:hover {
-    background: var(--color-line);
-  }
-  .controls button:active {
-    transform: scale(0.94);
-  }
-  .controls svg {
+  .turn svg {
     width: 1.25rem;
     fill: none;
     stroke: currentColor;
@@ -749,92 +928,388 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
+  .turn:hover {
+    background: var(--glass-hot);
+  }
+  .turn:active {
+    scale: 0.94;
+  }
+  .hint {
+    padding: 0.35rem 0.9rem;
+    border-radius: 2rem;
+    background: #0f0c0ac7;
+    color: #fff;
+    white-space: nowrap;
+  }
+  .map {
+    position: absolute;
+    z-index: 1;
+    top: calc(0.75rem + env(safe-area-inset-top));
+    right: calc(0.75rem + env(safe-area-inset-right));
+    width: 5.5rem;
+    border-radius: 50%;
+    background: var(--glass);
+    -webkit-backdrop-filter: var(--frost);
+    backdrop-filter: var(--frost);
+    box-shadow: var(--rim);
+  }
   .note {
     position: absolute;
-    left: 1.25rem;
-    bottom: 1.25rem;
-    font-size: 0.875rem;
+    z-index: 1;
+    top: calc(4rem + env(safe-area-inset-top));
+    left: calc(1.1rem + env(safe-area-inset-left));
+    font-size: 0.8125rem;
+    line-height: 1;
+    color: #fff;
     text-shadow: 0 1px 6px #000c;
     pointer-events: none;
   }
-  .label {
-    position: absolute;
-    top: 0;
-    left: 0;
-    padding: 0.3rem 0.65rem;
-    border-radius: 4px;
-    background: var(--color-lamp);
-    color: #1d1508;
-    font-weight: 500;
-    white-space: nowrap;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 150ms ease-out;
-  }
-  .label.shown {
-    opacity: 1;
-  }
-  .key {
+
+  /* The time bar. */
+  .sun {
     display: grid;
-    place-items: center;
-    min-height: 3rem;
-    border-radius: 6px;
-    background: var(--color-dusk);
-    font-family: var(--font-sign);
-    font-size: 1.5rem;
+    grid-template-columns: max-content 1fr auto;
+    align-items: center;
+    gap: 0.9rem;
+  }
+  .clock {
+    min-width: 5.6rem;
+    white-space: nowrap;
+    color: var(--quiet);
+    font-size: 0.875rem;
+    line-height: 1.2;
+  }
+  .clock strong {
+    display: block;
+    color: var(--ink);
+    font-size: 1.375rem;
     line-height: 1;
     font-variant-numeric: tabular-nums;
-    transition:
-      background-color 150ms ease-out,
-      transform 120ms ease-out;
   }
-  .key.wide {
-    grid-column: 1 / -1;
+  .now {
+    min-width: 3.5rem;
+    min-height: 2rem;
+    padding: 0 0.75rem;
+    border-radius: 2rem;
+    background: var(--gold);
+    color: var(--on-lamp);
+    font-size: 0.9375rem;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
   }
-  .key.hot {
-    background: var(--color-line);
+  .now[aria-pressed='true'] {
+    background: none;
+    padding-inline: 0;
+    color: var(--quiet);
+    font-weight: 400;
+    text-align: right;
+    cursor: default;
   }
-  .key:active {
-    transform: scale(0.96);
+  .now[aria-pressed='true']::before {
+    content: '';
+    display: inline-block;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin-right: 0.4rem;
+    border-radius: 50%;
+    background: #2f9e6e;
   }
-  .key[aria-current] {
+  .sun input {
+    display: block;
+    width: 100%;
+    height: 2rem;
+    margin: 0;
+    appearance: none;
+    background: none;
+    cursor: pointer;
+    touch-action: none;
+  }
+  .sun input::-webkit-slider-runnable-track {
+    height: 0.5rem;
+    border-radius: 0.3rem;
+    background: var(--track);
+    box-shadow: 0 0 0 1px var(--line);
+  }
+  .sun input::-moz-range-track {
+    height: 0.5rem;
+    border-radius: 0.3rem;
+    background: var(--track);
+    box-shadow: 0 0 0 1px var(--line);
+  }
+  .sun input::-webkit-slider-thumb {
+    appearance: none;
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-top: -0.5rem;
+    border: 3px solid var(--bg);
+    border-radius: 50%;
     background: var(--color-lamp);
-    color: #1d1508;
+    box-shadow: 0 0 0 1.5px var(--ink);
   }
-  @media (min-width: 1024px) {
-    .sun {
-      position: absolute;
-      z-index: 1;
-      top: 1.5rem;
-      right: 25.5rem;
-      width: min(24rem, 100vw - 47rem);
-      margin: 0;
-    }
+  .sun input::-moz-range-thumb {
+    box-sizing: border-box;
+    width: 1.5rem;
+    height: 1.5rem;
+    border: 3px solid var(--bg);
+    border-radius: 50%;
+    background: var(--color-lamp);
+    box-shadow: 0 0 0 1.5px var(--ink);
+  }
+  .ends {
+    position: relative;
+    height: 1rem;
+    margin-top: -0.35rem;
+    font-size: 0.8125rem;
+    line-height: 1;
+    color: var(--quiet);
+  }
+  .ends span {
+    position: absolute;
+    translate: -50%;
+  }
+
+  /* Wide screens, and phones held sideways: menus float in the corners and the middle stays clear. */
+  @media (min-width: 1024px), (min-width: 640px) and (max-height: 540px) {
     .page {
-      display: grid;
-      grid-template-columns: 1fr 24rem;
+      --edge: clamp(0.75rem, 2.4dvh, 1.5rem);
+      display: block;
+      min-height: 20rem;
     }
     .stage {
-      height: 100dvh;
-      min-height: 560px;
+      height: 100%;
     }
     .stage::after {
-      height: 26%;
-      background: linear-gradient(#0b1428b3, #0b142800);
+      inset: 0;
+      height: auto;
+      background: radial-gradient(46rem 24rem at 0 0, #0f0c0ab3, #0f0c0a00);
     }
-    .panel {
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      align-items: stretch;
-      padding: 2.5rem;
+    header {
+      top: var(--edge);
+      left: calc(var(--edge) + env(safe-area-inset-left));
+      max-width: none;
+    }
+    .menus {
+      display: contents;
+    }
+    .title,
+    .floors,
+    .blocks,
+    .sun {
+      position: absolute;
+      z-index: 2;
+    }
+    .title {
+      top: calc(var(--edge) + 4.6rem);
+      left: calc(var(--edge) + env(safe-area-inset-left));
+      display: block;
+      width: 19rem;
+      color: #fff;
+      text-shadow: 0 1px 10px #0009;
+      pointer-events: none;
+    }
+    h1 {
+      font-size: 3.25rem;
+    }
+    .about {
+      margin-top: 0.5rem;
+      color: #fff;
+      font-size: 1rem;
+      line-height: 1.4;
+    }
+    .flat {
+      gap: 0.85rem;
+      margin-top: 1rem;
+      padding: 0.45rem;
+      border-radius: 1rem;
+      color: var(--ink);
+      text-shadow: none;
+      pointer-events: auto;
+    }
+    .flat img {
+      display: block;
+      width: 6rem;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+      border-radius: 0.45rem;
+    }
+    .flat:hover {
+      background: var(--glass-hot);
+    }
+    .flat strong {
+      font-size: 1.5rem;
+    }
+    .flat small,
+    .peek small {
+      display: block;
+      font-family: var(--font-sans);
+      font-size: 0.9375rem;
+      line-height: 1.3;
+      color: var(--mist);
+    }
+    .clock,
+    .ends,
+    .now[aria-pressed='true'] {
+      color: var(--mist);
+    }
+
+    /* The frost lies on a layer below the blocks, so the peek can have its own. */
+    .blocks::before,
+    .peek,
+    .floors,
+    .sun,
+    .flat {
+      background: var(--glass);
+      -webkit-backdrop-filter: var(--frost);
+      backdrop-filter: var(--frost);
+      box-shadow: var(--rim);
+    }
+    .blocks::before {
+      content: '';
+      position: absolute;
+      z-index: -1;
+      inset: 0;
+      border-radius: inherit;
+    }
+
+    .blocks {
+      top: var(--edge);
+      right: calc(var(--edge) + env(safe-area-inset-right));
+      padding: 0.25rem;
+      border-radius: 0.85rem;
+      background: none;
+      overflow: visible;
+    }
+    .blocks a {
+      flex: none;
+      height: 2.5rem;
+      padding-inline: 0.85rem;
+      border-radius: 0.65rem;
+    }
+    /* A look at the block under the pointer. */
+    .peek {
+      position: absolute;
+      z-index: 1;
+      top: calc(100% + 0.75rem);
+      left: 50%;
+      width: 13rem;
+      padding: 0.45rem 0.45rem 0.7rem;
+      border-radius: 1rem;
+      translate: -50%;
+      color: var(--ink);
+      pointer-events: none;
+    }
+    /* The last two would reach past the screen. */
+    .blocks a:nth-last-child(-n + 2) .peek {
+      right: -0.25rem;
+      left: auto;
+      translate: none;
+    }
+    .blocks a:not([aria-current]):is(:hover, :focus-visible) .peek {
+      display: block;
+    }
+    .peek img {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+      border-radius: 0.45rem;
+    }
+    .peek strong {
+      display: block;
+      margin: 0.6rem 0.3rem 0.15rem;
+      font-size: 1.375rem;
+    }
+    .peek small {
+      margin-inline: 0.3rem;
+    }
+
+    /* Floors top to bottom, as they stand in the building. */
+    .floors {
+      top: calc(50% + 0.2rem);
+      right: calc(var(--edge) + env(safe-area-inset-right));
+      display: grid;
+      gap: 1px;
+      margin: 0;
+      padding: 0.25rem;
+      border-radius: 0.85rem;
+      translate: 0 -50%;
+    }
+    .floors a {
+      width: 2.75rem;
+      height: clamp(1.5rem, (100dvh - 13.5rem) / 12, 2.5rem);
+      border-radius: 0.65rem;
+      background: none;
+    }
+    .floors a.hot,
+    .blocks a.hot {
+      background: var(--glass-hot);
+    }
+
+    .map {
+      top: auto;
+      right: auto;
+      bottom: var(--edge);
+      left: calc(var(--edge) + env(safe-area-inset-left));
+      width: 8.5rem;
+    }
+    .sun {
+      bottom: var(--edge);
+      left: calc(var(--edge) + 9.4rem + env(safe-area-inset-left));
+      width: 27rem;
+      padding: 0.5rem 1rem 0.4rem;
+      border-radius: 1.1rem;
+    }
+    .turns {
+      right: calc(var(--edge) + env(safe-area-inset-right));
+      bottom: calc(var(--edge) + 0.9rem);
+    }
+    .note {
+      top: auto;
+      right: calc(var(--edge) + env(safe-area-inset-right));
+      bottom: var(--edge);
+      left: auto;
+    }
+  }
+  /* Phones held sideways. */
+  @media (min-width: 640px) and (max-height: 540px) {
+    header p,
+    .about {
+      display: none;
+    }
+    .title {
+      top: calc(var(--edge) + 2rem);
+    }
+    h1 {
+      font-size: 2rem;
+    }
+    .flat {
+      width: max-content;
+      margin-top: 0.6rem;
+      padding: 0.6rem 1rem;
+    }
+    .flat img,
+    .flat small {
+      display: none;
+    }
+    .floors {
+      grid-template-columns: repeat(3, 1fr);
+    }
+    .floors a {
+      height: 2.5rem;
+    }
+    .map {
+      width: 5.5rem;
+    }
+    .sun {
+      left: calc(var(--edge) + 6.2rem + env(safe-area-inset-left));
+      width: 22rem;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .controls button,
-    .label,
-    .key {
-      transition: none;
+    *,
+    *::before,
+    *::after {
+      transition: none !important;
     }
   }
 </style>

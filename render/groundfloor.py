@@ -3,6 +3,8 @@
 Drawn on the 48 x 22 m rectangle like everything else of Block F: x runs from the Block E end to the
 club house end, y runs north. Driveways 1 and 2 go straight through. Driveway 3 is cut by the lobby,
 which runs from driveway 2 to the far end: a marble porch on its north side, parking on its south.
+Past the porch the front steps back. The fourth opening is on the club house end, under the middle
+balconies, with a closed room beside it below the kitchens (photos of 27 December).
 """
 import math
 import random
@@ -10,9 +12,12 @@ import random
 FLOOR, TOP = 0.57, 2.98
 TALL = TOP - FLOOR
 WAYS = ((-19.3, -14.2), (-4.9, 0.25), (9.6, 14.7))  # The three driveways, x from and to.
-COLUMNS = (-23.0, -19.7, -13.8, -9.5, -5.3, 0.65, 4.9, 9.2, 15.1, 19.2, 23.0)
+COLUMNS = (-23.0, -19.7, -13.8, -9.5, -5.3, 0.65, 4.9, 9.2, 15.1)
+FOURTH = (-3.5, 3.3)  # The fourth opening, in the club house end: y from and to.
+CLOSED = 18.3  # South of the lobby the ground floor is a closed room from here to the club house end.
 LOBBY = (1.6, 23.3, 0.6, 4.4)  # x from, to; y from, to.
 SOFFIT = 2.84
+STEP, NORTH = 15.5, 6.7  # East of STEP the front steps back, and the ground floor ends at NORTH.
 TRAYS = ((2.2, 7.4, "purple"), (8.0, 10.3, "stripes"), (10.9, 13.2, "stripes"), (13.9, 17.3, "plain"), (18.0, 21.8, "plain"))
 
 
@@ -30,7 +35,9 @@ def build(boxes, add_mesh, materials, lamp, place, car, bike):
         add_mesh("tower " + name, [(x1, y1, up), (x2, y1, up), (x2, y2, up), (x1, y2, up)], [(0, 1, 2, 3)], materials[material])
 
     # ------------------------------------------------ floors, slopes and planters
-    floor("bays", "bay floor", -23.6, 23.6, -10.65, 10.65, FLOOR + 0.004)
+    floor("bays", "bay floor", -23.6, STEP + 0.1, -10.65, 10.65, FLOOR + 0.004)
+    floor("end bays", "bay floor", STEP + 0.1, CLOSED, -10.65, NORTH, FLOOR + 0.004)
+    floor("end rooms", "bay floor", CLOSED, 23.6, -4.0, NORTH, FLOOR + 0.004)
     for i, (x1, x2) in enumerate(WAYS):
         ends = (-10.65, 10.65) if i < 2 else (-10.65, -4.1)
         floor("driveway", "octagons", x1 + 0.35, x2 - 0.35, *ends, FLOOR + 0.01)
@@ -47,7 +54,7 @@ def build(boxes, add_mesh, materials, lamp, place, car, bike):
 
     for x in COLUMNS:
         for y in (-9.7, -3.4, 3.4, 9.7):
-            if solid(x, y) or (x == 9.2 and abs(y) < 5):
+            if solid(x, y) or (x == 9.2 and abs(y) < 5) or (x > STEP and y > 6):
                 continue
             wide = 0.36 if abs(y) < 9 else 0.38
             box("white", x - wide, x + wide, y - wide, y + wide, FLOOR, TOP)
@@ -56,18 +63,20 @@ def build(boxes, add_mesh, materials, lamp, place, car, bike):
             box("white", x - 0.17, x + 0.17, -10.0, 10.0, TOP - 0.36, TOP)
         else:
             box("white", x - 0.17, x + 0.17, -10.0, -4.0, TOP - 0.36, TOP)
-            if x < 18:
+            if x < STEP:
                 box("white", x - 0.17, x + 0.17, 6.7, 10.0, TOP - 0.36, TOP)
     for y in (-9.7, -3.4, 3.4, 9.7):
-        box("white", -23.3, 0.6 if abs(y) < 9 else 23.3, y - 0.2, y + 0.2, TOP - 0.37, TOP - 0.01)
+        box("white", -23.3, 0.6 if abs(y) < 9 else STEP if y > 0 else CLOSED, y - 0.2, y + 0.2, TOP - 0.37, TOP - 0.01)
     # The ceiling, open above the lobby's sunken panels.
     box("white", -23.4, LOBBY[0], -10.5, 10.5, TOP, TOP + 0.04)
-    box("white", LOBBY[0], 23.4, -10.5, LOBBY[2], TOP, TOP + 0.04)
-    box("white", LOBBY[0], 23.4, LOBBY[3], 10.5, TOP, TOP + 0.04)
+    box("white", LOBBY[0], CLOSED, -10.5, LOBBY[2], TOP, TOP + 0.04)
+    box("white", CLOSED, 23.4, -4.0, LOBBY[2], TOP, TOP + 0.04)
+    box("white", LOBBY[0], STEP, LOBBY[3], 10.5, TOP, TOP + 0.04)
+    box("white", STEP, 23.4, LOBBY[3], NORTH, TOP, TOP + 0.04)
 
     # Bay numbers on the beams, facing both ways.
     for x in (-21.5, -11.8, -7.3, 2.9, 7.0, 17.1):
-        for y in (-9.92, 9.92):
+        for y in (-9.92, 9.92) if x < STEP else (-9.92,):
             box("sign", x - 0.28, x + 0.28, y - 0.015, y + 0.015, TOP - 0.3, TOP - 0.06)
     for x in (-19.7, -13.8, -5.3):
         for y in (-6.5, 0, 6.5):
@@ -78,7 +87,7 @@ def build(boxes, add_mesh, materials, lamp, place, car, bike):
         for y in (-7.0, 0.2, 7.0):
             box("tube", x - 0.6, x + 0.6, y - 0.05, y + 0.05, TOP - 0.07, TOP - 0.02)
             light(x, y, TOP - 0.12, 34 if x in (-16.75, -2.3) else 20, 1.2)
-    for x, y in ((4.9, -7.4), (12.1, -7.2), (17.6, -7.2), (21, -7.2), (4.9, 8.6), (17.0, 8.6)):
+    for x, y in ((4.9, -7.4), (12.1, -7.2), (16.9, -7.2), (4.9, 8.6), (8.0, 8.0)):
         box("tube", x - 0.6, x + 0.6, y - 0.05, y + 0.05, TOP - 0.07, TOP - 0.02)
         light(x, y, TOP - 0.12, 30, 1.2)
 
@@ -143,7 +152,7 @@ def build(boxes, add_mesh, materials, lamp, place, car, bike):
     # grey stone wall with both lifts.
     box("white", x1, 9.5, y2, y2 + 0.2, FLOOR, TOP + 0.2)
     box("black tile", 5.3, 6.3, y2 - 0.03, y2 + 0.1, FLOOR, FLOOR + 2.05)
-    box("lift stone", 14.7, 20.8, y2 - 0.35, 6.6, FLOOR, TOP + 0.2)
+    box("lift stone", 14.7, 20.8, y2 - 0.35, 5.2, FLOOR, TOP + 0.2)
     face = y2 - 0.35
     for x in (16.2, 18.8):
         box("black tile", x - 0.68, x + 0.68, face - 0.03, face + 0.02, FLOOR, FLOOR + 2.2)
@@ -257,7 +266,7 @@ def build(boxes, add_mesh, materials, lamp, place, car, bike):
 
     # ------------------------------------------------ driveway 3, north: the marble porch
     a, b = WAYS[2]
-    floor("porch", "veined", a, b, 5.2, 10.66, FLOOR + 0.024)
+    floor("porch", "veined", a, b, 5.2, 10.65, FLOOR + 0.024)
     box("ribbed", a - 0.1, a + 0.95, 5.05, 5.35, FLOOR, TOP)
     box("ribbed", b - 0.95, b + 0.1, 5.05, 5.35, FLOOR, TOP)
     box("ribbed", a + 0.95, b - 0.95, 5.05, 5.35, FLOOR + 2.24, TOP)
@@ -266,18 +275,86 @@ def build(boxes, add_mesh, materials, lamp, place, car, bike):
     box("granite", a + 0.95, b - 0.95, 5.02, 5.42, FLOOR + 2.12, FLOOR + 2.25)
     glazing("x", 5.2, a + 1.07, b - 1.07, 4, 2.12)
     for x in (a + 0.9, (a + b) / 2, b - 0.9):
-        for y in (6.6, 9.0):
+        for y in (6.6, 9.2):
             box("downlight", x - 0.1, x + 0.1, y - 0.1, y + 0.1, TOP - 0.03, TOP)
-    for y in (6.8, 9.2):
-        light((a + b) / 2, y, TOP - 0.05, 30, 1.2)
-    # Closed rooms at the club house end, with a window to the lane, and the wall behind the bikes.
-    box("white", 14.8, 18.6, 6.6, 6.75, FLOOR, TOP)
-    box("white", 18.6, 23.4, 6.6, 10.4, FLOOR, TOP)
-    box("lit pane", 21.6, 22.6, 10.4, 10.42, FLOOR + 0.75, FLOOR + 2.0)
-    for x in (21.55, 22.06, 22.57):
-        box("frame", x, x + 0.07, 10.38, 10.46, FLOOR + 0.7, FLOOR + 2.05)
-    for up in (0.7, 1.98):
-        box("frame", 21.55, 22.64, 10.38, 10.46, FLOOR + up, FLOOR + up + 0.07)
+    light((a + b) / 2, 7.4, TOP - 0.05, 48, 1.2)
+    box("white", 14.7, 15.6, 5.2, NORTH, FLOOR, TOP)
+    # The wall towards the club house, a window in it and a plain kerb along its foot.
+    def white_window(low, high, at):
+        """A white sliding window with a grille behind it."""
+        up, top = FLOOR + 0.75, FLOOR + 2.1
+        box("shade", low, high, at, at + 0.02, up, top)
+        for k in range(9):
+            box("steel", low, high, at + 0.02, at + 0.035, up + 0.12 + k * 0.14, up + 0.135 + k * 0.14)
+        for x in (low - 0.05, (low + high) / 2 - 0.04, high - 0.03):
+            box("frame", x, x + 0.08, at - 0.02, at + 0.07, up - 0.05, top + 0.05)
+        for z in (up - 0.05, top - 0.03):
+            box("frame", low - 0.05, high + 0.05, at - 0.02, at + 0.07, z, z + 0.08)
+
+    box("cream", STEP, 23.5, 6.55, NORTH, FLOOR, TOP)
+    box("slate edge", 18.4, 25.1, NORTH, NORTH + 0.35, 0.3, FLOOR + 0.02)
+    white_window(22.6, 24.0, NORTH)
+    # The club house end. In place of the yellow sheet over the fourth opening the user asked for a
+    # designed yellow cover: ochre slats and lattice in slim brown frames over a low wall, lit from above.
+    # A blank wall stands at the north corner.
+    a, b = FOURTH
+    box("cream", 23.5, 24.95, b, NORTH, 0.3, TOP)
+    box("slate edge", 23.5, 25.0, b - 0.03, NORTH + 0.03, 0.3, FLOOR + 0.02)
+    box("white", 23.5, 23.95, b - 0.35, b, 0.3, TOP)
+    box("cream", 23.5, 23.75, a, b, 0.3, FLOOR + 0.75)
+    box("coping", 23.47, 23.8, a, b, FLOOR + 0.75, FLOOR + 0.81)
+    low, high, at, parts = FLOOR + 0.81, TOP - 0.12, 23.82, 5
+    box("ochre", at - 0.1, at - 0.04, a, b - 0.35, low, high + 0.1)
+    box("brown trim", at - 0.12, at + 0.16, a, b - 0.35, high, high + 0.12)
+    box("brown trim", at - 0.12, at + 0.07, a, b - 0.35, low, low + 0.08)
+    wide = (b - 0.35 - a) / parts
+    for i in range(parts + 1):
+        y = a + min(max(i * wide, 0.035), parts * wide - 0.035)
+        box("brown trim", at - 0.1, at + 0.07, y - 0.035, y + 0.035, low, high)
+    for i in range(parts):
+        y1, y2 = a + i * wide + 0.035, a + (i + 1) * wide - 0.035
+        if i % 2:  # A lattice like the club house's screens, drawn with crossed bars.
+            many = 7
+            for k in range(1, many):
+                y = y1 + (y2 - y1) * k / many
+                box("ochre light", at - 0.04, at + 0.02, y - 0.018, y + 0.018, low, high)
+            for k in range(1, 9):
+                z = low + (high - low) * k / 9
+                box("ochre light", at - 0.04, at + 0.02, y1, y2, z - 0.018, z + 0.018)
+            for k in range(many):
+                for m in range(9):
+                    if (k + m) % 2:
+                        y, z = y1 + (y2 - y1) * (k + 0.5) / many, low + (high - low) * (m + 0.5) / 9
+                        box("ochre light", at - 0.04, at + 0.005, y - 0.045, y + 0.045, z - 0.045, z + 0.045)
+        else:
+            count = 11
+            for k in range(count):
+                y = y1 + (y2 - y1) * (k + 0.5) / count
+                box("ochre light", at - 0.05, at + 0.045, y - 0.034, y + 0.034, low, high)
+    box("glow strip", at + 0.09, at + 0.13, a + 0.1, b - 0.45, high - 0.03, high)
+    for y in (a + 1.2, 0.0, b - 1.5):
+        light(at + 0.24, y, high - 0.02, 7, 0.5, (1.0, 0.76, 0.46))
+    # Below the kitchens, a closed room up to the corner: a slit and a barred window beside the pipes,
+    # and a louvred window on the south side.
+    box("cream", CLOSED, 20.7, -9.9, -4.0, 0.3, TOP + 0.3)
+    box("cream", 20.7, 22.0, -8.0, -3.5, 0.3, TOP + 0.3)
+    box("cream", 22.0, 23.6, -3.75, a, 0.3, TOP)
+    box("shade", 22.0, 22.02, -5.75, -5.35, FLOOR + 1.35, FLOOR + 2.15)
+    for face, low, high, foot in (("south", 18.95, 20.1, 0.95), ("east", -4.75, -3.85, 0.75)):
+        out = -9.9 if face == "south" else 22.0
+        for material, lo, hi, up, top, thick in (("shade", low, high, foot, foot + 1.2, 0.015), ("mould", low - 0.09, high + 0.09, foot - 0.1, foot, 0.06), ("mould", low - 0.09, high + 0.09, foot + 1.2, foot + 1.3, 0.06),
+                                                 ("mould", low - 0.09, low, foot, foot + 1.2, 0.06), ("mould", high, high + 0.09, foot, foot + 1.2, 0.06),
+                                                 *(("mould" if face == "south" else "iron", low, high, foot + 0.08 + k * 0.125, foot + (0.15 if face == "south" else 0.105) + k * 0.125, 0.045) for k in range(9))):
+            if face == "south":
+                box(material, lo, hi, out - thick, out + 0.01, FLOOR + up, FLOOR + top)
+            else:
+                box(material, out - 0.01, out + thick, lo, hi, FLOOR + up, FLOOR + top)
+    # Beside it, a low wide window behind bars in a moulded frame.
+    box("shade", 16.2, 17.9, NORTH, NORTH + 0.02, FLOOR + 0.35, FLOOR + 1.5)
+    for x1, x2, low, high in ((16.05, 18.05, 1.5, 1.65), (16.05, 18.05, 0.2, 0.35), (16.05, 16.2, 0.35, 1.5), (17.9, 18.05, 0.35, 1.5)):
+        box("mould", x1, x2, NORTH, NORTH + 0.1, FLOOR + low, FLOOR + high)
+    for k in range(8):
+        box("iron", 16.2, 17.9, NORTH + 0.04, NORTH + 0.055, FLOOR + 0.45 + k * 0.135, FLOOR + 0.47 + k * 0.135)
 
     # ------------------------------------------------ low walls where bays face outwards
     for x1_, x2_ in ((-23.4, -20.1), (-13.4, -9.9), (-9.1, -5.7), (1.0, 4.5), (5.3, 8.8)):
@@ -287,8 +364,18 @@ def build(boxes, add_mesh, materials, lamp, place, car, bike):
     for y1_, y2_ in ((-9.3, -3.8), (-3.0, 0.1), (3.8, 9.3)):
         box("white", -23.5, -23.35, y1_, y2_, FLOOR, FLOOR + 0.75)
         box("coping", -23.53, -23.32, y1_, y2_, FLOOR + 0.75, FLOOR + 0.8)
-    box("white", 15.5, 18.6, 10.3, 10.45, FLOOR, FLOOR + 0.75)
-    box("coping", 15.5, 18.6, 10.27, 10.48, FLOOR + 0.75, FLOOR + 0.8)
+    # A low planter starts at the porch's corner and curves round the step to the fourth opening.
+    inner = [(14.9, 10.75), (15.55, 10.75), (15.55, 6.72)]
+    curve = [(18.4, 6.72), (18.2, 7.4), (17.75, 8.0), (17.2, 8.5), (16.85, 9.2), (16.75, 10.2), (16.65, 11.0), (16.3, 11.45), (15.8, 11.55), (14.9, 11.55)]
+    ring, up = inner + curve, FLOOR + 0.24
+    n = len(ring)
+    add_mesh("tower planter", [(x, y, 0.3) for x, y in ring] + [(x, y, up) for x, y in ring], [(i, (i + 1) % n, (i + 1) % n + n, i + n) for i in range(n)], materials["slate"])
+    add_mesh("tower planter soil", [(x, y, up - 0.05) for x, y in ring], [tuple(range(n))], materials["soil"])
+    for (xa, ya), (xb, yb) in zip(curve, curve[1:]):  # A coping along the curve.
+        run = math.hypot(xb - xa, yb - ya)
+        ox, oy = (yb - ya) / run * 0.12, -(xb - xa) / run * 0.12
+        ends = ((xa, ya), (xb, yb), (xb - ox, yb - oy), (xa - ox, ya - oy))
+        add_mesh("tower planter", [(x, y, up + 0.01) for x, y in ends], [(0, 1, 2, 3)], materials["slate edge"])
 
     # ------------------------------------------------ what is parked: x, y, nose east?, colour
     cars = (
@@ -297,15 +384,14 @@ def build(boxes, add_mesh, materials, lamp, place, car, bike):
         (-11.8, 8.7, 0, "4a5150"), (-11.8, 3.6, 0, "20252c"), (-11.8, -5.6, 0, "e9ebee"), (-11.8, -8.2, 1, "1c2f8c"),
         (-7.3, -8.4, 1, "aebfcc"), (-7.3, -5.9, 1, "c9ced2"), (-7.3, 8.5, 1, "7e1f22"),
         (2.9, -8.6, 0, "3a3f45"), (2.9, -6.0, 0, "8d9299"), (7.0, -8.6, 1, "e9ebee"),
-        (2.9, 9.0, 0, "1b2a48"), (7.0, 8.4, 1, "eef0f1"),
-        (20.9, -7.4, 1, "24324a"),
+        (2.9, 9.0, 0, "1b2a48"), (6.8, 8.4, 1, "e9ebee"),
     )
     for x, y, east, tone in cars:
         car(x, y, (0 if east else math.pi) + choose.uniform(-0.03, 0.03), tone, FLOOR)
     rows = (
         (-12.6, 5.2, 4, 0.62, 180), (-12.6, -3.2, 8, 0.62, 180),  # Beside driveway 1.
         (-6.7, -3.6, 1, 0.9, 200), (-6.7, -0.9, 1, 0.9, 0), (-6.7, 1.6, 6, 0.62, 0),  # Beside driveway 2.
-        (15.9, 7.6, 4, 0.62, 180),  # Beside the porch.
+        (14.0, 6.9, 4, 0.66, 0),  # Beside the porch, seen from the club house.
     )
     paints = ("iron", "bike", "iron", "blue", "iron")
     for x, y, count, gap, turn in rows:
@@ -313,8 +399,8 @@ def build(boxes, add_mesh, materials, lamp, place, car, bike):
             bike(x + choose.uniform(-0.12, 0.12), y + i * gap, math.radians(turn) + choose.uniform(-0.12, 0.12), FLOOR, paints[(i + int(x)) % 5])
     for i, x in enumerate((13.9, 14.6, 15.4, 17.0)):
         bike(x, -5.4, math.radians(100) + choose.uniform(-0.15, 0.15), FLOOR, paints[i])
-    bike(3.2, 7.0, math.radians(180), FLOOR, "iron")
+    bike(4.0, 7.0, math.radians(180), FLOOR, "iron")
 
-    fine = ("sign", "tube", "downlight", "cove", "steel", "frame", "iron", "clear", "red")
+    fine = ("sign", "tube", "downlight", "cove", "steel", "frame", "iron", "clear", "red", "ochre light", "brown trim", "glow strip")
     for name, parts in groups.items():
         boxes(("fine floor " if name in fine else "floor ") + name, parts, materials[name])

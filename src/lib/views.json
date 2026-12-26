@@ -8,6 +8,6 @@
     "C": { "position": [-22, -58, 84], "target": [-64, 28, 12], "lens": 1.25 },
     "D": { "position": [56, 8, 50], "target": [-20, 61, 10], "lens": 1.2 },
     "E": { "position": [-93.8, 85.2, 23], "target": [-46.4, 41.4, 17.5], "lens": 0.9, "seconds": 3, "orbit": "clockwise" },
-    "Club": { "position": [27.3, -26.2, 16], "target": [51.7, 12.8, 8], "lens": 0.95, "orbit": "clockwise", "frames": 36 }
+    "Club": { "position": [27.3, -34.9, 16], "target": [51.7, 4.1, 8], "lens": 0.95, "orbit": "clockwise", "frames": 36 }
   }
 }

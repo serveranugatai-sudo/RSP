@@ -3,6 +3,7 @@
 # Run from the project folder, during or after all.sh: sh render/images.sh. Finished files are
 # skipped unless newer layers exist, so it can run again to pick up what has been added.
 PYTHON=${PYTHON:-/d/Blender/blender-5.3.1-windows-x64/5.3/python/bin/python.exe}
+# ONLY=Club,club-01 limits it to those views.
 AT_ONCE=${AT_ONCE:-3} # use 1 or 2 while rendering: each needs about 1.5 GB of memory
 HOURS="night dawn sunrise morning forenoon noon afternoon golden sunset dusk"
 glow() { # A lens's soft glow round bright lights, gentler by day. Arguments: hour, scale
@@ -29,7 +30,7 @@ flight() { # block, hour
 }
 i=0
 while [ $i -lt "$AT_ONCE" ]; do
-  "$PYTHON" render/mix.py render/layers render/layers/skies render/frames --share $i/$AT_ONCE &
+  "$PYTHON" render/mix.py render/layers render/layers/skies render/frames --share $i/$AT_ONCE ${ONLY:+--only "$ONLY"} &
   i=$((i + 1))
 done
 wait
@@ -38,10 +39,13 @@ for hour in $HOURS glow; do
   running=0
   for file in "render/frames/$hour"/*.png; do
     case $file in *fly-* | *.draft.png | *"*"*) continue ;; esac
+    case ",${ONLY:-$(basename "$file" .png)}," in *",$(basename "$file" .png),"*) ;; *) continue ;; esac
     picture "$file" "$hour" &
     running=$((running + 1))
     if [ "$running" -ge "$AT_ONCE" ]; then wait; running=0; fi
   done
   wait
-  for block in A B C D E F Club; do flight "$block" "$hour"; done
+  for block in A B C D E F Club; do
+    case ",$ONLY" in , | *",fly-$block-"*) flight "$block" "$hour" ;; esac
+  done
 done

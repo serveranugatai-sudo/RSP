@@ -7,8 +7,13 @@ LOOK is day, sunset, evening or night (see looks.py). WHAT is one of:
   stills, or stills:sky,A         the sky view and the view of each other block
   aerial, or aerial:0,9           the sky view from every side, sky-NN.png
   around, or around:0,9           the club house from every side, Club.png and club-NN.png
-  shape                           public/views/shape.bin.gz (see shape.py); renders nothing
-  close:NAME,x,y,z,x,y,z,lens     a close look from one point at another, NAME.png; ';' between several
+  shape                           public/views/shape.bin.gz (see shape.py); renders nothing.
+                                  shape:club writes shape-club.bin.gz, for the club house views
+  close:NAME,x,y,z,x,y,z,lens     a close look from one point at another, NAME.png; ';' between several.
+                                  A letter after the lens leaves that block out
+  outlook:NAME,x,y,z              all round from a flat of Block F, NAME.exr, for the windows in flat.py;
+                                  ';' between several
+  stand, or stand:gate-3,lobby    all round from the ground tour's stops in ground.json, ID.png
   flight:A                        the camera's flight from the sky to a block, fly-A-NNN.png
 Finished files are skipped, so a stopped run picks up where it left off.
 """
@@ -27,6 +32,7 @@ from mathutils import Matrix, Vector
 out, width, height, samples, wanted, look = sys.argv[sys.argv.index("--") + 1 :][:6]
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
+import blockd
 import clubhouse
 import around
 import gate3
@@ -584,7 +590,7 @@ paved = []
 solids = []
 block_parts = []
 tall_plants = []
-roof_floors = [tiles("grey roof tiles", "9a9ca0").mat, tiles("clay roof tiles", "b48c6c").mat]
+roof_floors = [tiles("grey roof tiles", "9a9ca0").mat, *[tiles("clay roof tiles", "b48c6c").mat] * 3]
 lawn = grass("roof lawn", (0.035, 0.09, 0.012), (0.08, 0.17, 0.03), 2.5).mat
 SITE_MATERIALS = {
     "3b424d": plaster("asphalt", "3a3d42", 0.3, 0).haze().mat,
@@ -742,6 +748,8 @@ for pane in far_panes:
 # Block E's side towards the lane is built in full in gate3.py.
 by_block[4] = [p for p in by_block[4] if not gate3.on_lane_side(p["m"][12], -p["m"][14])]
 
+by_block[3] = [p for p in by_block[3] if not blockd.on_front(p["m"][12], -p["m"][14])]  # Block D's front is built in blockd.py.
+
 for block, panes in enumerate(by_block):
     trays, rails, trim = [], [], []
     roof = max(p["m"][13] for p in panes) + 1.4
@@ -781,7 +789,7 @@ for block, panes in enumerate(by_block):
     if block == 4:
         block_parts[block] += dress(panes, solids[block], roof)
     shed = [5, 0, 0, 0, 0, 2.6, 0, 0, 0, 0, 4, 0, float(middle[0]), roof + 1.2, float(-middle[1]), 1]
-    if inside(middle[0], middle[1], solids[block]):
+    if block != 3 and inside(middle[0], middle[1], solids[block]):
         block_parts[block].append(boxes("roof shed", [{"m": shed, "c": "ffffff"}], FAR_TRIM))
 
 # Rooftop sign, on the corner nearest Block E and turned towards the lane, as in the photos from Block D:
@@ -1001,14 +1009,19 @@ def lamp(kind, location, energy, color, **settings):
 
 WARM = (1, 0.66, 0.34)
 bulb = emitter("floodlight", (1, 0.85, 0.6), 40).mat
+bracket = plain("floodlight bracket", "17130f", 0.4, 0.6).mat
 points = np.array(data["lamps"]).reshape(-1, 3)
 for x, y, z in points:
-    outward = Vector((0, 1 if z > 10 else -1 if z < -10 else 0)) if abs(z) > 10 else Vector((1 if x > 0 else -1, 0))
+    long_front = abs(z) > 10 or (15.5 < x < 23 and z < 0)  # The second is where the front steps back.
+    outward = Vector((0, 1 if z > 0 else -1)) if long_front else Vector((1 if x > 0 else -1, 0))
     where = place(x + outward.x * 1.5, y + 0.1, z + outward.y * 1.5)
     spot = lamp("SPOT", where, 3200, WARM, spot_size=math.radians(96), spot_blend=0.9, shadow_soft_size=0.12)
     aim = place(x - outward.x * 0.6, y - 14, z - outward.y * 0.6) - where
     spot.rotation_euler = aim.to_track_quat("-Z", "Y").to_euler()
-    boxes("bulb", [{"m": [0.3, 0, 0, 0, 0, 0.16, 0, 0, 0, 0, 0.3, 0, x + outward.x * 0.9, y + 0.3, z + outward.y * 0.9, 1], "c": "ffffff"}], bulb)
+    # The lamp itself hangs on a bent bracket from the roof's edge.
+    for name, material, out_by, up, (w, h, d) in (("bulb", bulb, -0.2, -0.13, (0.26, 0.05, 0.26)), ("bracket", bracket, -0.2, -0.06, (0.32, 0.1, 0.32)),
+                                                  ("bracket", bracket, -0.6, -0.06, (0.8, 0.06, 0.06) if outward.x else (0.06, 0.06, 0.8)), ("bracket", bracket, -1.0, -0.45, (0.08, 0.9, 0.08))):
+        boxes(name, [{"m": [w, 0, 0, 0, 0, h, 0, 0, 0, 0, d, 0, x + outward.x * out_by, y + up, z + outward.y * out_by, 1], "c": "ffffff"}], material)
 
 # Hidden light strips under the crowns and lower ledges, and slim uplights on the brown piers.
 strip = emitter("led strip", (1, 0.62, 0.28), 14).mat
@@ -1046,7 +1059,7 @@ for item in data["objects"]:
 
 # Street lamps along the drive.
 post_material = plain("lamp post", "2a2c30", 0.4, 0.7).mat
-for x, z in ((-24, 16.4), (-8, 16.8), (7, 17.0), (24, 16.8), (33.6, 8), (33.0, -8), (-33, 4), (-16, -20), (0, -25.2), (16, -25.2)):
+for x, z in ((-24, 16.4), (-8, 16.8), (7, 17.0), (24, 16.8), (33.6, 8), (31.0, -14.0), (-33, 4), (-16, -20), (0.3, -17.0), (16.2, -15.4)):
     boxes("lamp post", [{"m": [0.12, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0.12, 0, x, 2.8, z, 1], "c": "ffffff"}], post_material)
     boxes("lamp head", [{"m": [0.5, 0, 0, 0, 0, 0.14, 0, 0, 0, 0, 0.3, 0, x, 5.35, z, 1], "c": "ffffff"}], emitter("lamp head", (1, 0.8, 0.52), 25).mat)
     lamp("POINT", place(x, 5.0, z), 900, (1, 0.74, 0.44), shadow_soft_size=0.2)
@@ -1105,14 +1118,16 @@ for obj in list(scene.collection.objects):
         obj.rotation_euler.z = math.radians(78)
     elif obj.name.startswith("car") and abs(x) < WIDTH / 2 and y > 14:
         # Parked in the bays across the drive, nose out.
-        obj.location = ({-6: 5.8, 2: 10.4, 12: 19.6}[round(x)], 21.9, obj.location.z)
-        obj.rotation_euler.z = math.radians(-70)
+        x = {-6: 3.6, 2: 6.3, 12: 11.6}[round(x)]
+        obj.location = (x, lane.edge(x) - 2.15, obj.location.z)
+        obj.rotation_euler.z = math.radians(-84)
 lane_materials = {
     "ledge": plaster("bay edge", "dcc6a4", 0.12).mat,
     "iron": plain("lane iron", "17171a", 0.5).mat,
     "yellow": plain("bump yellow", "d9a520", 0.6).mat,
     "paving": SITE_MATERIALS["ffffff"],
     "terracotta": tiles("bay tiles", "a8674c").mat,
+    "grass": SITE_MATERIALS["3f6b3c"],
 }
 lane.build(boxes, plant, TREES, BUSHES, lane_materials)
 lane.drive(boxes, add_mesh, plant, TREES, PALMS, BUSHES, lane_materials, bike_at)
@@ -1177,9 +1192,11 @@ parking_materials = {
 for x in (-21.6, -11.6, -7.4, 2.8, 7.1):  # The planters along the right side, green again after the clearing above.
     for i in range(6):
         plant(BUSHES[i % 3], x - 1.6 + i * 0.64, 0.95, DEPTH / 2 + 0.7, rng.uniform(0.5, 0.8))
-for x in (-21.6, -11.6, -7.4, 2.8, 7.1, 17.2, 21.5):  # And those along the lane.
+for x in (-21.6, -11.6, -7.4, 2.8, 7.1):  # And those along the lane.
     for i in range(6):
         plant(BUSHES[i % 3], x - 1.6 + i * 0.64, 0.95, -DEPTH / 2 - 0.7, rng.uniform(0.5, 0.8))
+for i, (x, y) in enumerate(((15.2, 11.1), (15.7, 11.1), (16.15, 10.8), (16.2, 10.1), (16.25, 9.4), (16.4, 8.7), (16.3, 7.9), (17.0, 7.6), (17.6, 7.2), (16.4, 7.2))):  # The planter round the step.
+    plant(BUSHES[i % 3], x, 0.7, -y, 0.42 + 0.06 * (i % 4))
 
 def octagon_tiles():
     """Beige tiles, each with an eight-sided ring and a small star, as in the driveways under Block F."""
@@ -1226,6 +1243,11 @@ def clear_glass():
     n = Nodes("clear glass").set(Base_Color=(0.02, 0.025, 0.028, 1), Roughness=0.02)
     through = n.add("ShaderNodeBsdfTransparent", Color=(0.93, 0.96, 0.95, 1))
     facing = n.add("ShaderNodeFresnel", IOR=1.45)
+    # Seen from behind, a face would turn into a black mirror at a slant, as if one were inside the glass.
+    behind = n.add("ShaderNodeMath", operation="MULTIPLY_ADD")
+    behind.inputs[1].default_value, behind.inputs[2].default_value = 1 / 1.45 - 1.45, 1.45
+    n.link(n.add("ShaderNodeNewGeometry").outputs["Backfacing"], behind.inputs[0])
+    n.link(behind.outputs[0], facing.inputs["IOR"])
     mix = n.add("ShaderNodeMixShader")
     n.link(facing.outputs[0], mix.inputs[0])
     n.link(through.outputs[0], mix.inputs[1])
@@ -1246,6 +1268,13 @@ floor_materials = {
     "dark ribs": courses("dark ribbed stone", "3a3733", 1.4, 0.05, 0.7).mat,
     "lift stone": plaster("lift stone", "6a7075", 0.18, 0).set(Roughness=0.35).mat,
     "steel": plain("brushed steel", "aeb2b5", 0.28, 0.9).mat,
+    "ochre": plaster("yellow cover back", "b98025", 0.05).mat,
+    "ochre light": plain("yellow cover", "e0a83c", 0.45).mat,
+    "brown trim": plain("yellow cover frame", "4a3628", 0.4).mat,
+    "glow strip": emitter("indoor warm strip", (1, 0.72, 0.4), 9).mat,
+    "cream": plaster("ground floor cream", "cdbc9c", 0.08).mat,
+    "mould": plaster("window mould", "7d6a52", 0.12).mat,
+    "soil": plain("planter soil", "2a2119", 0.9).mat,
     "purple": plain("indoor purple panel", "3a2b45", 0.3).mat,
     "brown": plain("indoor brown panel", "3d2a24", 0.35).mat,
     "wood": plain("desk wood", "4a2618", 0.4).mat,
@@ -1282,6 +1311,9 @@ def on_tower(obj):
 
 bpy.context.view_layer.update()
 fit_tower([obj for obj in scene.collection.objects if on_tower(obj)])
+for i in range(12):  # Greenery in the planters that step down beside the ramp.
+    x, y = parking.fit(24.15, 2.95 - i // 3 * 1.7 - i % 3 * 0.55, corners)
+    plant(BUSHES[i % 3], x, 1.0 - i // 3 * 0.09, -y, rng.uniform(0.42, 0.55))
 already = set(scene.collection.objects)
 parking.right_side(boxes, add_mesh, plant, TREES, PALMS, BUSHES, parking_materials, lamp, place, parked)
 for obj in set(scene.collection.objects) - already:
@@ -1316,10 +1348,12 @@ for obj in list(scene.collection.objects):
     if obj == forecourt or obj.name.startswith(("land", "ground ffffff", "side drive")):
         for west, east, south, north in (parking.PIT, parking.PIT_SIDE):
             cut_out(obj, [parking.fit(x, y, corners) for x, y in ((west, south), (east, south), (east, north), (west, north))])
+    if obj.name.startswith(("land", "ground ffffff")):
+        cut_out(obj, around.basement())
     if obj.name.startswith("ground ffffff"):
         # The paving on the plan reaches past today's boundary walls: along the drive and round the club house.
         cut_out(obj, [(-9.8, -30), (34, -30), (34, -19.1), (-9.8, -19.1)])
-        cut_out(obj, [(33, -30), (75, -30), (75, 3.7), (36.8, 7.1), (34.9, -4), (33, -16)])
+        cut_out(obj, [(33, -30), (75, -30), (75, -5.0), (36.8, -1.6), (34.9, -8.5), (33, -16)])
 
 
 sign_ink = plain("block sign", "17120e", 0.5).mat
@@ -1357,7 +1391,7 @@ for obj in set(scene.collection.objects) - already:
         block_parts[4].append(obj)
 
 # Blocks C and E begin above an open parking level; the walls of the closed rooms are in around.py.
-for solid in (block_parts[2][0], block_parts[4][0]):
+for solid in (block_parts[2][0], block_parts[3][0], block_parts[4][0]):
     for vertex in solid.data.vertices:
         if vertex.co.z < 0.5:
             vertex.co.z = around.BASE
@@ -1381,6 +1415,8 @@ around_materials = {
     "path": tiles("temple path tiles", "7d8084").mat,
     "runner": plaster("temple runner", "4b443d", 0.1).mat,
     "bench wood": plain("bench slats", "b98d5a", 0.5).mat,
+    "pink": tiles("pink brick", "a8674c").mat,
+    "clay": tiles("cottage roof", "a8432f").mat,
     "red post": plaster("red posts", "a8432f", 0.1).mat,
     "pot": plaster("clay pot", "b98f7e", 0.1).mat,
     "frond": plain("areca leaves", "4f7f1f", 0.5).mat,
@@ -1394,15 +1430,23 @@ sign_white = plain("sign letters", "f1f1ec", 0.4).mat
 outdoors = set(scene.collection.objects)
 around.build(boxes, add_mesh, plant, TREES, PALMS, BUSHES, around_materials, lamp, place,
              lambda text, size, spot, turn: emissive_text(text, size, sign_white, spot, 0.004, turn), parked, bike_at)
+parked(lane.FIRST + 2.6, lane.edge(lane.FIRST) - 1.7, 0.0, "1c2f6c")  # The Swift along the red strip's near end.
+blockd.build(boxes, add_mesh, plant, PALMS, BUSHES, {
+    **{name: around_materials[name] for name in ("frame", "bay floor", "white", "skirt", "shade", "iron", "red", "pot", "glow", "paving")},
+    "cream": FAR_CREAM, "trim": plaster("block D trim", "65513f", 0.1).haze().mat, "brown": plaster("block D piers", "5b4d42", 0.1).haze().mat,
+    "cap": plaster("roof coping", "857b6d", 0.12).haze().mat, "slab": plaster("roof slab", "a8a297", 0.25).haze().mat,
+    "terrace": tiles("block D terrace", "9d8578").mat, "glass": dark_glass().mat, "lit": FAR_LIT,
+}, place, lambda text, size, spot, turn: emissive_text(text, size, sign_ink, spot, 0.03, turn), parked, lamp)
 for obj in set(scene.collection.objects) - outdoors:
-    for letter, block in (("C", 2), ("E", 4)):
+    for letter, block in (("C", 2), ("D", 3), ("E", 4)):
         if obj.name.startswith(letter + " ") or obj.get(letter):
             block_parts[block].append(obj)
-        if obj.get(letter):
+        if obj.get(letter) and obj[letter] != "night":
             obj.data["indoors"] = True
 
 roads.build(boxes, add_mesh, plant, TREES, PALMS, BUSHES, {
     "asphalt": SITE_MATERIALS["3b424d"],
+    "panel": club_materials["wall"],
     "bank": SITE_MATERIALS["8a7668"],
     "water": SITE_MATERIALS["1f6f93"],
     "paving": SITE_MATERIALS["ffffff"],
@@ -1791,12 +1835,43 @@ if kind in ("stills", "flight"):
     tour(kind, names)
     sys.exit(0)
 if kind == "close":
-    show_blocks([1] * len(block_parts), faded=True)
     for shot in names.split(";"):
         name, *numbers = shot.split(",")
+        gone = "ABCDE".index(numbers.pop()) if numbers[-1] in "ABCDE" else None
+        show_blocks([float(i != gone) for i in range(len(block_parts))], faded=True)
         numbers = [float(n) for n in numbers]
         set_pose(pose_at({"position": numbers[:3], "target": numbers[3:6], "lens": numbers[6]}))
         save(f"{name}.png")
+    sys.exit(0)
+if kind == "outlook":
+    # All round from one point of Block F with the block itself out of the way: what the windows there look onto.
+    show_blocks([1] * len(block_parts), faded=True)
+    for obj in find_tower() + [o for o in scene.objects if o.type == "MESH" and o.data.name in plants and abs(o.matrix_world.translation.x) < 29
+                               and abs(o.matrix_world.translation.y) < 14.5 and o.matrix_world.translation.z > 3]:  # Its roof garden too.
+        obj.hide_render = True
+    camera_data.type, camera_data.panorama_type = "PANO", "EQUIRECTANGULAR"
+    render.image_settings.file_format, render.image_settings.color_depth = "OPEN_EXR", "16"
+    for shot in names.split(";"):
+        name, *spot = shot.split(",")
+        path = os.path.join(os.path.abspath(out), f"{name}.exr")
+        if os.path.exists(path):
+            continue
+        set_pose((Vector([float(n) for n in spot]), Vector((1, 0, 0)).to_track_quat("-Z", "Y"), camera_data.lens, 0.0))
+        render.filepath = path[:-4] + ".draft.exr"
+        bpy.ops.render.render(write_still=True)
+        os.replace(render.filepath, path)
+        progress("saved " + name)
+    sys.exit(0)
+if kind == "stand":
+    show_blocks([1] * len(block_parts), faded=True)
+    camera_data.type, camera_data.panorama_type = "PANO", "EQUIRECTANGULAR"
+    camera_data.clip_start = 0.02
+    stops = json.load(open(os.path.join(here, "..", "src", "lib", "ground.json"), encoding="utf-8"))["stops"]
+    for stop in stops:
+        if not names or stop["id"] in names.split(","):
+            # The middle of the picture looks east, as in the flat's rooms.
+            set_pose((Vector((*stop["at"], stop["eye"])), Vector((1, 0, 0)).to_track_quat("-Z", "Y"), camera_data.lens, 0.0))
+            save(f"{stop['id']}.png")
     sys.exit(0)
 if kind == "aerial":
     # The aerial view from every side, circling the point the sky view looks at.
@@ -1820,7 +1895,7 @@ if kind == "shape":
 
     tower_parts = find_tower()
     hidden = hidden_in_each_view()
-    shape.write(os.path.join(here, "..", "public", "views", "shape.bin.gz"), scene, bpy.context.evaluated_depsgraph_get(), plants, hidden)
+    shape.write(os.path.join(here, "..", "public", "views", f"shape-{names}.bin.gz" if names else "shape.bin.gz"), scene, bpy.context.evaluated_depsgraph_get(), plants, hidden)
     sys.exit(0)
 
 frames = range(turn_settings["frames"]) if wanted == "all" else [int(f) for f in wanted.split(",")]

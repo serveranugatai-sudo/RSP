@@ -1,0 +1,39 @@
+---
+/** The flat's walls, doors, windows and furniture as a drawing. Styles come from the page, by class. */
+import { balconies, beds, bowls, box, doors, fixed, hollow, loose, on, pillowsOf, shelf, showers, solid, spaces, tables, wardrobes, windows } from '../lib/plan';
+
+interface Props {
+  /** Colours each room by its use. */
+  coloured?: boolean;
+}
+const { coloured } = Astro.props;
+---
+
+<g class="walls">
+  {balconies.map((r) => <rect class="ledge" {...box(r)} />)}
+  {solid.map((r) => <rect class="edge" {...box(r)} />)}
+  {solid.map((r) => <rect class="mass" {...box(r)} />)}
+  {hollow.map((r) => <rect class="edge" {...box(r)} />)}
+  {doors.map(({ gap }) => <rect class="gap" {...box(gap)} />)}
+  {hollow.map((r) => <rect class="floor" {...box(r)} />)}
+  {shelf.map((r) => <rect class="shelf" {...box(r)} />)}
+  {coloured && spaces.map(({ area, kind }) => area.map((r) => <rect class={kind} {...box(r)} />))}
+</g>
+<g class="loose">
+  {loose.map((r) => <rect {...box(r)} rx="1.2" />)}
+  {tables.map(([x, y, r]) => { const [cx, cy] = on([x, y]); return <circle {cx} {cy} {r} />; })}
+  {beds.map((bed) => <Fragment><rect {...box(bed.at)} rx="1.5" />{pillowsOf(bed).map((r) => <rect {...box(r)} rx="1" />)}</Fragment>)}
+</g>
+<g class="fixed">
+  {wardrobes.map((r) => { const b = box(r); return <Fragment><rect {...b} /><path d={`M${b.x},${b.y}l${b.width},${b.height}M${b.x + b.width},${b.y}l${-b.width},${b.height}`} /></Fragment>; })}
+  {showers.map((r) => <rect class="wet" {...box(r)} />)}
+  {fixed.map((r) => <rect {...box(r)} rx="0.5" />)}
+  {bowls.map(([x, y, rx, ry]) => { const [cx, cy] = on([x, y]); return <ellipse {cx} {cy} {rx} {ry} />; })}
+</g>
+<g class="openings">
+  {windows.map(({ gap, across }) => {
+    const b = box(gap);
+    return <Fragment><rect class="pane" {...b} /><path d={across ? `M${b.x},${b.y + b.height / 2}h${b.width}` : `M${b.x + b.width / 2},${b.y}v${b.height}`} /></Fragment>;
+  })}
+  {doors.map(({ leaf, swing }) => <Fragment><path class="swing" d={swing} /><path class="leaf" d={leaf} /></Fragment>)}
+</g>

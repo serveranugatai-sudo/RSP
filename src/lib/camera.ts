@@ -44,6 +44,8 @@ export function towerCamera(position: number): Camera {
 
 export const skyCamera = (position: number) => circling(views.sky, position);
 export const clubCamera = (position: number) => circling(views.blocks.Club, position);
+/** The camera of a block that has one picture only. */
+export const stillCamera = (id: string) => circling({ ...views.blocks[id as keyof typeof views.blocks], frames: 1 }, 0);
 
 /** The camera after going some way round the point it looks at. */
 function circling(spot: { position: number[]; target: number[]; lens: number; frames: number }, position: number): Camera {

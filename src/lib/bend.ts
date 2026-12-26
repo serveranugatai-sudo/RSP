@@ -39,10 +39,13 @@ interface Shape {
   blobs: Int16Array;
 }
 
-let shape: Promise<Shape> | undefined;
-export function loadShape() {
-  shape ??= (async () => {
-    const response = await fetch('/views/shape.bin.gz');
+const shapes = new Map<string, Promise<Shape>>();
+/** Views rendered at different times need the shapes the site had then, so a scene may have a file of its own. */
+export function loadShape(name: string) {
+  const known = shapes.get(name);
+  if (known) return known;
+  const shape = (async (): Promise<Shape> => {
+    const response = await fetch(`/views/${name}.bin.gz`);
     if (!response.ok || !response.body) throw new Error('Shapes are missing');
     let bytes = await response.arrayBuffer();
     // Some servers unpack .gz files on the way, so look before unpacking.
@@ -60,7 +63,8 @@ export function loadShape() {
       blobs: new Int16Array(bytes, (at += points * 2), blobs),
     };
   })();
-  shape.catch(() => (shape = undefined));
+  shapes.set(name, shape);
+  shape.catch(() => shapes.delete(name));
   return shape;
 }
 
@@ -145,15 +149,40 @@ float known(sampler2D depths, vec2 texel, vec3 at) {
   float nearest = min(
     min(texture(depths, uv + texel * vec2(1, 0.4)).r, texture(depths, uv - texel * vec2(1, 0.4)).r),
     min(texture(depths, uv + texel * vec2(-0.4, 1)).r, texture(depths, uv - texel * vec2(-0.4, 1)).r));
+  // The shapes are open at the windows, so sky and far town count only where no near building stands beside them.
+  if (at.z > 500.0) for (int i = 0; i < 5; i++) {
+    float turn = float(i) * 2.4, reach = 0.006 + 0.004 * float(i);
+    float beside = texture(depths, uv + vec2(cos(turn), 1.4 * sin(turn)) * reach).r;
+    if (metres(beside) < 300.0) nearest = min(nearest, beside);
+  }
   // Past 800 m everything counts as equally far; depths are too coarse out there.
   float away = min(at.z, 800.0);
   float behind = away - metres(nearest);
   float slack = 0.5 + loose + away * away * 0.00006;
   return 0.001 + edge.x * edge.y * (1.0 - smoothstep(slack, slack * 2.0, behind));
 }
+/** Where something hid the sky or the far town, the nearest open piece beside it: at one height it looks much the same. */
+void clear(sampler2D depths, vec2 texel, inout vec3 at, inout float knows) {
+  if (at.z < 500.0) return;
+  for (int i = 2; i < 40; i++) {
+    vec3 beside = vec3(at.x + float(i / 2) * (i % 2 == 0 ? 0.025 : -0.025), clamp(at.y, 0.02, 0.98), at.z);
+    if (beside.x < 0.02 || beside.x > 0.98) continue;
+    float there = known(depths, texel, beside);
+    if (there > 0.4) {
+      at = beside;
+      knows = there * 0.9;
+      return;
+    }
+  }
+}
 void main() {
   vec3 a = look(views[0]), b = look(views[1]);
-  float wa = (1.0 - share) * known(depths[0], texel[0], a), wb = share * known(depths[1], texel[1], b);
+  float ka = known(depths[0], texel[0], a), kb = known(depths[1], texel[1], b);
+  if (max(ka, kb) < 0.5) {
+    clear(depths[0], texel[0], a, ka);
+    clear(depths[1], texel[1], b, kb);
+  }
+  float wa = (1.0 - share) * ka, wb = share * kb;
   vec3 ca = textureLod(pictures[0], a.xy, lod).rgb, cb = textureLod(pictures[1], b.xy, lod).rgb;
   if (later > 0.0) {
     ca = mix(ca, textureLod(pictures[3], a.xy, lod).rgb, later);

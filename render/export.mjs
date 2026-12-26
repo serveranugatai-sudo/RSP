@@ -10,7 +10,7 @@ globalThis.document = { createElement: () => ({ getContext: () => context }) };
 
 const vite = await createServer({ configFile: false, appType: 'custom', server: { middlewareMode: true, ws: false }, logLevel: 'error' });
 const { buildBuilding, seeded, ROOM_LIGHTS } = await vite.ssrLoadModule('/render/model/building.ts');
-const { buildSite } = await vite.ssrLoadModule('/render/model/site.ts');
+const { buildSite, outlines } = await vite.ssrLoadModule('/render/model/site.ts');
 const { default: project } = await vite.ssrLoadModule('/src/lib/project.json');
 await vite.close();
 const building = buildBuilding(project.tower.floors, project.tower.name);
@@ -63,14 +63,11 @@ for (const o of objects) console.log(o.part, o.geometry.type, o.material, o.colo
 const extruded = objects.filter((o) => o.geometry.type === 'ExtrudeGeometry');
 const places = Object.fromEntries(extruded.map((o, i) => {
   const v = o.geometry.vertices;
-  const points = new Map();
   let height = 0;
   for (let k = 0; k < v.length; k += 3) {
-    const [x, y] = [v[k], v[k + 1]].map((n) => Math.round(n * 10) / 10);
-    points.set(x + ',' + y, [x, y]);
     height = Math.max(height, v[k + 2]);
   }
-  return ['ABCDE'[i], { height: Math.round(height + 2), outline: [...points.values()] }];
+  return ['ABCDE'[i], { height: Math.round(height + 2), outline: outlines()[i].map(([x, z]) => [x, -z].map((n) => Math.round(n * 10) / 10)) }];
 }));
 places.F = { height: 44, outline: [[-25.6, -10.1], [24.7, -6.2], [27, 9.4], [-27.2, 10.1]] };
 places.Club = { height: 16.5, outline: [[44.2, 19.0], [60.2, 17.6], [59.2, 6.6], [43.2, 8.0]] };

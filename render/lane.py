@@ -57,29 +57,52 @@ def build(boxes, plant, trees, bushes, materials):
 
 # ---------------------------------------------------------------- the drive past Block F to the club house
 
-PATH = [(-24, 11.9), (41, 10.5), (41, 17), (30, 19), (-24, 19)]
-BAYS = [(-3.5, 19), (30, 19), (30, 24.6), (-3.5, 24.6)]
-GREEN = [(-3.5, 24.6), (30, 24.6), (30, 40), (-3.5, 40)]
+DEEP = 3.3  # The red strip, scaled off the width of a Swift parked on it; about 4 m of drive is left beside it.
+
+
+FIRST, LAST = -13.0, 15.0  # Where the row of bays begins and ends.
+
+
+def edge(x):
+    """Far edge of the parking bays, then of the drive. Along Block F's long front it is two WagonRs from
+    the building, about 7.3 m, bays included (measured by the user). Past the last bay the palms step in."""
+    if x < LAST:
+        return 16.35 - 0.013 * x
+    return max(16.15 - (x - LAST) * 0.75, 14.25 - 0.085 * (x - 17.5))
+
+
+# The long notch in it is where Block F's front steps back. The bays lie on top of it.
+PATH = [(-24, 9.7), (16.6, 9.0), (16.4, 5.0), (25.6, 5.0), (25.9, 11), (34, 11), (34, 12.9), (30.4, edge(30.4)), (17.5, edge(17.5)),
+        (LAST, edge(LAST)), (-3.5, edge(-3.5)), (-4.2, 18.0), (-15.8, 24.6), (-24, 19)]
+BAYS = [(FIRST, edge(FIRST) - DEEP), (LAST, edge(LAST) - DEEP), (LAST, edge(LAST)), (FIRST, edge(FIRST))]
+GREEN = [(FIRST, edge(FIRST)), (LAST, edge(LAST)), (17.5, edge(17.5)), (30, edge(30)), (30, 40), (FIRST, 40)]
 
 
 def drive(boxes, add_mesh, plant, trees, palms, bushes, materials, bike):
     choose = random.Random(9)
     add_mesh("drive", [(x, y, 0.33) for x, y in PATH], [tuple(range(len(PATH)))], materials["paving"])
+    behind = [(-15.7, 25.7), (-4.2, 18.45), (15.5, 18.1), (19.5, 16.0), (30.5, 14.95), (30.5, 32), (-13.9, 32)]  # Grass where the old plan had paving.
+    corner = [(FIRST, edge(FIRST)), (-4.0, edge(-4)), (-4.3, 18.2), (-13.4, 23.3)]  # Between the first bays and the slanting wall.
+    add_mesh("lane garden", [(x, y, 0.36) for x, y in corner], [(0, 1, 2, 3)], materials["grass"])
+    add_mesh("lane garden", [(x, y, 0.34) for x, y in behind], [tuple(range(len(behind)))], materials["grass"])
     add_mesh("bays", [(x, y, 0.335) for x, y in BAYS], [(0, 1, 2, 3)], materials["terracotta"])
-    for x in range(7):  # Grey bands between the bays.
-        m = [0.35, 0, 0, 0, 0, 0.03, 0, 0, 0, 0, 5.6, 0, 1.2 + x * 4.6, 0.34, -21.8, 1]
+    for x in range(5):  # Grey bands between the bays.
+        m = [0.35, 0, 0, 0, 0, 0.03, 0, 0, 0, 0, DEEP, 0, -8 + x * 4.6, 0.34, DEEP / 2 - edge(-8 + x * 4.6), 1]
         boxes("band", [{"m": m, "c": "ffffff"}], materials["ledge"])
     for i in range(5):
-        bike(-2.6 + i * 0.85, 22.6 + choose.uniform(-0.15, 0.15), math.radians(-62))
+        bike(-2.6 + i * 0.85, edge(0) - 1.6 + choose.uniform(-0.15, 0.15), math.radians(-62))
 
     for i in range(9):
-        bike(12.6 + i * 0.72, 22.7 + choose.uniform(-0.15, 0.15), math.radians(-66), paint=("bike", "iron", "blue")[i % 3])
+        bike(-7.4 + i * 0.72, edge(-5) - 1.6 + choose.uniform(-0.15, 0.15), math.radians(-66), paint=("bike", "iron", "blue")[i % 3])
 
     # Palms along the edge, then a thick band of trees.
     for i in range(12):
-        plant(palms[i % 2], -2.6 + i * 2.9, 0.2, -25.7 - choose.uniform(0, 0.7), choose.uniform(0.85, 1.1))
+        x = -2.6 + i * 2.9
+        plant(palms[i % 2], x, 0.2, -edge(x) - choose.uniform(0.5, 0.8), choose.uniform(0.85, 1.1))
         for _ in range(3):
-            plant(choose.choice(bushes), -2.6 + i * 2.9 + choose.uniform(-1.4, 1.4), 0.1, -25.6 - choose.uniform(0, 1.4), choose.uniform(1.2, 2.0))
-    for i in range(9):
-        x = -1.5 + i * 3.8
-        plant(choose.choice(trees), x, 0.1, -29.5 - choose.uniform(0, 2), choose.uniform(0.85, 1.1))
+            x = -2.6 + i * 2.9 + choose.uniform(-1.2, 1.2)
+            plant(choose.choice(bushes), x, 0.1, -edge(x) - choose.uniform(0.6, 0.9), choose.uniform(0.7, 1.1))
+    for row in (4.5, 9.5, 14.5):  # Behind the wall.
+        for i in range(9):
+            x = -1.5 + i * 3.8 + choose.uniform(-0.8, 0.8)
+            plant(choose.choice(trees), x, 0.1, -edge(x) - row - choose.uniform(0, 2), choose.uniform(0.85, 1.1))

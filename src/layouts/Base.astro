@@ -7,16 +7,21 @@ import '../styles/global.css';
 interface Props {
   title: string;
   description: string;
+  /** Light from the start, for pages whose pictures are always by day. */
+  day?: boolean;
+  /** Keeps a working page out of search results. */
+  unlisted?: boolean;
 }
-const { title, description } = Astro.props;
+const { title, description, day, unlisted } = Astro.props;
 ---
 
 <!doctype html>
-<html lang="en-IN">
+<html lang="en-IN" data-day={day}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0e1522" />
+    <meta name="theme-color" content="#12100e" />
+    {unlisted && <meta name="robots" content="noindex" />}
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />

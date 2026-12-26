@@ -58,10 +58,19 @@ weight = np.where(up > 0, 0.4 + 0.6 * up, 0) * np.sqrt(1 - up * up)
 light = {name: (sky.mean(1) * weight[:, None]).sum(0) / weight.sum() for name, sky in skies.items()}
 
 
+# From the ground most of a view lies in shade, so its daylight pictures are taken brighter, as by eye.
+ROUND_HOURS = ("forenoon", "sunset", "dusk", "night")
+IN_SHADE = {"night": 0.0, "dawn": 0.2, "dusk": 0.2, "sunrise": 0.5, "sunset": 0.4}
+
+
 def rays(view, width, height):
     x = ((np.arange(width) + 0.5) / width - 0.5) / view["lens"]
     y = ((0.5 - (np.arange(height) + 0.5) / height) * height / width + view["shift"]) / view["lens"]
-    way = np.stack([*np.meshgrid(x, y), np.full((height, width), -1.0)], -1) @ np.array(view["turn"]).T
+    way = np.stack([*np.meshgrid(x, y), np.full((height, width), -1.0)], -1)
+    if view.get("round"):
+        turn, rise = np.meshgrid(((np.arange(width) + 0.5) / width - 0.5) * 2 * np.pi, (0.5 - (np.arange(height) + 0.5) / height) * np.pi)
+        way = np.stack([np.sin(turn) * np.cos(rise), np.sin(rise), -np.cos(turn) * np.cos(rise)], -1)
+    way = way @ np.array(view["turn"]).T
     way /= np.linalg.norm(way, axis=-1, keepdims=True)
     across = (np.arctan2(way[..., 0], way[..., 1]) / (2 * np.pi) + 0.5) * WIDE - 0.5
     down = np.clip((0.5 - np.arcsin(way[..., 2]) / np.pi) * TALL - 0.5, 0, TALL - 1.001)
@@ -99,9 +108,12 @@ def mix(name):
     path = os.path.join(layers_dir, name)
     view = json.load(open(path + ".json"))
     day, night = read(path + ".day.exr"), read(path + ".night.exr")
+    night.setdefault("indoors", np.zeros_like(night["lamps"]))  # Older renders count these with the lamps.
     height, width = day["sky"].shape[:2]
     at, alpha = rays(view, width, height), np.clip(day["Alpha"], 0, 1)
     for hour, mood in hours.items():
+        if view.get("round") and hour not in ROUND_HOURS:
+            continue
         target = os.path.join(out, hour, name + ".png")
         if os.path.exists(target) and os.path.getmtime(target) > os.path.getmtime(path + ".json"):
             continue
@@ -114,7 +126,7 @@ def mix(name):
             picture = picture + night["moon"]
         haze = np.clip(day["Mist"], 0, 1) * mood["haze_limit"]
         picture = picture * (1 - haze) + np.float32(mood["haze"]) * haze * alpha + behind(skies[hour], at) * (1 - alpha)
-        save(target, picture, mood["exposure"])
+        save(target, picture, mood["exposure"] + (IN_SHADE.get(hour, 0.8) if view.get("round") else 0))
     if os.path.exists(path + ".glow.exr"):
         target = os.path.join(out, "glow", name + ".png")
         if not os.path.exists(target):

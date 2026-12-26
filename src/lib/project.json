@@ -8,31 +8,38 @@
   "places": [
     {
       "id": "A",
-      "name": "Block A"
+      "name": "Block A",
+      "about": "Near Gate 1, by the lake"
     },
     {
       "id": "B",
-      "name": "Block B"
+      "name": "Block B",
+      "about": "Between Blocks A and C"
     },
     {
       "id": "C",
-      "name": "Block C"
+      "name": "Block C",
+      "about": "At Gate 3, the main entrance"
     },
     {
       "id": "D",
-      "name": "Block D"
+      "name": "Block D",
+      "about": "Beside Block E"
     },
     {
       "id": "E",
-      "name": "Block E"
+      "name": "Block E",
+      "about": "Around the temple garden"
     },
     {
       "id": "F",
-      "name": "Block F"
+      "name": "Block F",
+      "about": "12 floors, choose yours"
     },
     {
       "id": "Club",
-      "name": "Club house"
+      "name": "Club house",
+      "about": "Pool and lawn"
     }
   ]
 }

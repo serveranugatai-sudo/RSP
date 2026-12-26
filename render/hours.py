@@ -9,6 +9,7 @@ import math
 import os
 
 import bpy
+import OpenImageIO as oiio
 
 import looks
 
@@ -65,6 +66,21 @@ HOURS = {
 }
 PARTS = {"day": (*SUNS, "sky"), "night": ("lamps", "rooms", "moon", "indoors"), "glow": ("rooms",)}
 GROUPS = [*SUNS, "sky", "lamps", "rooms", "moon", "indoors"]
+
+
+def whole(path):
+    """Whether every layer of a file can be read. Short of memory, Blender leaves the last ones out without a word."""
+    file, part = oiio.ImageInput.open(path), 0
+    if not file:
+        return False
+    try:
+        while file.seek_subimage(part, 0):
+            if file.read_image(part, 0, 0, file.spec().nchannels, "half") is None:
+                return False
+            part += 1
+        return part > 0
+    finally:
+        file.close()
 
 
 def table():
@@ -173,13 +189,20 @@ class Day:
             scene.cycles.samples = {"day": self.samples * 3 // 2, "night": self.samples, "glow": 32}[kind]
             scene.compositing_node_group, file = self.graphs[kind]
             file.directory, file.file_name = os.path.dirname(path), f"{os.path.basename(path)}.{kind}.draft"
-            bpy.ops.render.render()
-            made = [f for f in os.listdir(os.path.dirname(path)) if f.startswith(os.path.basename(path) + f".{kind}.draft")]
-            os.replace(os.path.join(os.path.dirname(path), made[0]), final)
+            for _ in range(4):
+                bpy.ops.render.render()
+                made = [f for f in os.listdir(os.path.dirname(path)) if f.startswith(os.path.basename(path) + f".{kind}.draft")]
+                draft = os.path.join(os.path.dirname(path), made[0])
+                if whole(draft):
+                    break
+                self.progress(f"{os.path.basename(path)} {kind} was cut short, again")
+            else:
+                raise RuntimeError(f"cannot save {final}")
+            os.replace(draft, final)
         camera = scene.camera
         with open(path + ".json", "w") as f:
             json.dump({"turn": [list(r) for r in camera.matrix_world.to_3x3()], "lens": camera.data.lens / camera.data.sensor_width,
-                       "shift": camera.data.shift_y}, f)
+                       "shift": camera.data.shift_y, "round": camera.data.type == "PANO"}, f)
         self.progress("saved " + os.path.basename(path))
 
     def paint_skies(self, folder):

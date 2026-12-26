@@ -48,6 +48,15 @@ export function blendAt(moment: number): { from: Hour; to: Hour; share: number }
   return { from: HOURS[whole % 10], to: HOURS[(whole + 1) % 10], share };
 }
 
+/** How far to take the blue out of the pictures, for each hour: the night sky is strong beside a warm building. */
+const CALM = [1, 0.5, 0.15, 0, 0, 0, 0, 0, 0.35, 0.9];
+/** The colour change for that moment, the same for pictures, turns and flights. */
+export function toneAt(moment: number) {
+  const { from, to, share } = blendAt(moment);
+  const calm = CALM[HOURS.indexOf(from)] * (1 - share) + CALM[HOURS.indexOf(to)] * share;
+  return calm < 0.01 ? 'none' : `saturate(${(1 - 0.36 * calm).toFixed(3)}) sepia(${(0.13 * calm).toFixed(3)})`;
+}
+
 export const nearest = (moment: number) => Math.round(moment) % 10;
 
 export function nameAt(time: number, [rise, set]: [number, number]) {
