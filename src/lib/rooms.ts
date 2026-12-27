@@ -115,7 +115,10 @@ export function createRooms(options: { canvas: HTMLCanvasElement; url?(small: bo
   function file(id: string) {
     let found = files.get(id);
     if (!found) {
-      found = fetch(url(small, id)).then((r) => (r.ok && r.headers.get('content-type')?.startsWith('image/') ? r.blob() : null), () => null);
+      // A download can also stop halfway, or hang when the laptop sleeps: that counts as not loaded.
+      found = fetch(url(small, id), { signal: AbortSignal.timeout(60000) })
+        .then((r) => (r.ok && r.headers.get('content-type')?.startsWith('image/') ? r.blob() : null))
+        .catch(() => null);
       files.set(id, found);
       void found.then((blob) => blob || files.delete(id));
     }

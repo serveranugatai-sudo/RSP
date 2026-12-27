@@ -32,6 +32,7 @@ from mathutils import Matrix, Vector
 out, width, height, samples, wanted, look = sys.argv[sys.argv.index("--") + 1 :][:6]
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
+import blocka
 import blockd
 import clubhouse
 import around
@@ -227,20 +228,32 @@ def lit_room(name, strength, folds):
     return n
 
 
-def paving(name="paving", tint=None):
-    """Small grey setts with red slabs scattered among them, or all in one tint."""
+def paving(name="paving", tint=None, turn=None):
+    """Small grey setts with red slabs scattered among them, or all in one tint.
+
+    With `turn` the rows lie across a drive that runs that way, worn and dusty: softer joints and a paler red.
+    """
     n = Nodes(name)
+    where = n.coords()
+    if turn is not None:
+        lie = n.add("ShaderNodeMapping")
+        lie.inputs["Rotation"].default_value = (0, 0, math.pi / 2 - turn)
+        n.link(where, lie.inputs["Vector"])
+        where = lie.outputs[0]
     brick = n.add("ShaderNodeTexBrick", Scale=1.0, Mortar_Size=0.012, Brick_Width=0.24, Row_Height=0.16)
     brick.offset = 0
     brick.inputs["Color1"].default_value = (0.17, 0.175, 0.19, 1)
     brick.inputs["Color2"].default_value = (0.24, 0.24, 0.25, 1)
     brick.inputs["Mortar"].default_value = (0.06, 0.06, 0.065, 1)
-    n.link(n.coords(), brick.inputs["Vector"])
+    if turn is not None:
+        brick.inputs["Color1"].default_value, brick.inputs["Color2"].default_value = (0.135, 0.135, 0.125, 1), (0.2, 0.195, 0.18, 1)
+        brick.inputs["Mortar"].default_value = (0.095, 0.092, 0.085, 1)
+    n.link(where, brick.inputs["Vector"])
     # Red slabs of the same small setts, 2.4 x 1.28 m, scattered in straight rows.
     slabs = n.add("ShaderNodeTexBrick", Scale=1.0, Mortar_Size=0.0, Brick_Width=2.4, Row_Height=1.28)
     slabs.inputs["Color1"].default_value, slabs.inputs["Color2"].default_value = (0, 0, 0, 1), (1, 1, 1, 1)
-    n.link(n.coords(), slabs.inputs["Vector"])
-    patches = n.ramp(slabs.outputs["Color"], [(0.80, (1, 1, 1)), (0.81, (1.75, 0.80, 0.58))])
+    n.link(where, slabs.inputs["Vector"])
+    patches = n.ramp(slabs.outputs["Color"], [(0.80, (1, 1, 1)), (0.81, (1.75, 0.80, 0.58))] if turn is None else [(0.55, (1, 1, 1)), (0.56, (1.4, 0.88, 0.74))])
     mix = n.add("ShaderNodeMix", data_type="RGBA", blend_type="MULTIPLY")
     mix.inputs[0].default_value = 0.8
     n.link(brick.outputs["Color"], mix.inputs[6])
@@ -757,6 +770,8 @@ by_block[4] = [p for p in by_block[4] if not gate3.on_lane_side(p["m"][12], -p["
 by_block[3] = [p for p in by_block[3] if not blockd.on_front(p["m"][12], -p["m"][14])]  # Block D's front is built in blockd.py.
 
 for block, panes in enumerate(by_block):
+    if block < 2:
+        continue  # Blocks A and B are built whole in blocka.py.
     trays, rails, trim = [], [], []
     roof = max(p["m"][13] for p in panes) + 1.4
     middle = np.mean(solids[block], axis=0)
@@ -978,6 +993,12 @@ for x, y, turn in roads.frontages():
         single = Houses()
         single.add(x, y, distance, turn)
         near_houses.append(((x, y), single.build()))
+# Between the lane and Block C's wall there is no house (the user's mark on the view from gate 3, 27 December).
+OPEN_GROUND = [(-101, 15), (-88.5, 15), (-88.5, 30), (-83, 56), (-90, 56), (-101, 33)]
+for house in [h for h in near_houses if inside(*h[0], OPEN_GROUND)]:
+    near_houses.remove(house)
+    for part in house[1]:
+        bpy.data.objects.remove(part)
 house_spots += row_houses
 print("houses along the lanes:", len(row_houses))
 far_houses.build()
@@ -1454,6 +1475,12 @@ for obj in set(scene.collection.objects) - outdoors:
 roads.build(boxes, add_mesh, plant, TREES, PALMS, BUSHES, {
     "asphalt": SITE_MATERIALS["3b424d"],
     "panel": club_materials["wall"],
+    "granite": parking_materials["slate"],
+    "grass": grass("bank grass", (0.03, 0.055, 0.018), (0.075, 0.095, 0.035), 0.12).haze().mat,
+    "ledger": courses("split stone", "938d7f", 0.23, 0.045, 0.38).mat,
+    "drive setts": paving("drive setts", turn=roads.WAY_1).mat,
+    "cut metal": plaster("pale cut metal", "ddd6c6", 0.05).mat,
+    "post grey": plain("number plate", "a9b0b3", 0.4).mat,
     "bank": SITE_MATERIALS["8a7668"],
     "water": SITE_MATERIALS["1f6f93"],
     "paving": SITE_MATERIALS["ffffff"],
@@ -1480,7 +1507,33 @@ roads.build(boxes, add_mesh, plant, TREES, PALMS, BUSHES, {
     "white": parking_materials["white"],
     **{"paint " + name: plaster("wall " + name, tone, 0.15).mat for name, tone in (
         ("blue", "5b93b5"), ("green", "6f9c6a"), ("cream", "d8cba8"), ("ochre", "c79a4e"), ("pink", "c08a86"))},
-}, lamp, parked, lambda text, size, spot, turn: emissive_text(text, size, metal_letters, spot, 0.03, turn, "C:/Windows/Fonts/arialbd.ttf"), place)
+}, lamp, parked, lambda text, size, spot, turn, ink=None: emissive_text(text, size, sign_ink if ink else metal_letters, spot, 0.004 if ink else 0.03, turn, "C:/Windows/Fonts/arialbd.ttf"), place)
+
+block_a = {
+    "plaster": plaster("blocks A and B", "cdb897", 0.2).haze().mat, "tan": plaster("A frames", "74583f", 0.08).haze().mat,
+    "tan wall": plaster("A lower corner", "94704f", 0.15).haze().mat, "rust": plaster("A recess", "846757", 0.16).haze().mat,
+    "trim": plaster("A mouldings", "4d3a32", 0.06).haze().mat, "ribs": plaster("A ribbed strip", "5a3a34", 0.08).haze().mat,
+    "rib edge": plain("A rib edges", "3a2724", 0.7).haze().mat, "back": plaster("A balcony wall", "c9b594", 0.08).haze().mat,
+    "dark": plain("A window frames", "2a2320", 0.45).haze().mat, "iron": FAR_RAIL, "glass": FAR_DARK, "lit": FAR_LIT,
+    "shade": plain("A shade", "15120f", 0.8).haze().mat, "white": around_materials["white"], "skirt": around_materials["skirt"],
+    "bay floor": around_materials["bay floor"], "cover cloth": plaster("car cover", "3a3b3f", 0.2).mat,
+    "shutter": plain("shutter", "8d9296", 0.45, 0.5).mat, "tank": plain("roof tank", "1b1c1f", 0.5).haze().mat,
+    "roof": plaster("A roof", "a39a8c", 0.3).haze().mat,
+    **{f"board {i}": plaster(f"shop board {i}", tone, 0.05).mat for i, tone in enumerate(("2f3a36", "5b2f2a", "2b3445"))},
+    "awning a": plaster("awning light", "d9cdb8", 0.12).mat, "awning b": plaster("awning dark", "a88f78", 0.12).mat,
+}
+for block, outline in enumerate((blocka.A, blocka.B)):
+    bpy.data.objects.remove(block_parts[block][0])
+    already = set(scene.collection.objects)
+    blocka.build("AB"[block], outline, boxes, add_mesh, plant, PALMS, BUSHES, block_a, lamp, place,
+                 lambda text, size, spot, turn: emissive_text(text, size, sign_ink, spot, 0.03, turn), parked, shops=block == 0)
+    block_parts[block][:] = set(scene.collection.objects) - already
+    for obj in block_parts[block]:
+        if obj.type == "LIGHT":
+            obj.data["indoors"] = True
+for obj in [o for o in tall_plants if any(inside(o.location.x, o.location.y, area) for area in (blocka.around(blocka.A, 2.5), blocka.around(blocka.B, 2.0), *roads.PAVED))]:
+    tall_plants.remove(obj)
+    bpy.data.objects.remove(obj)
 
 walls.build(boxes, {"wall": club_materials["wall"], "coping": club_materials["coping"], "base": plaster("wall base", "6b645c", 0.12).mat})
 

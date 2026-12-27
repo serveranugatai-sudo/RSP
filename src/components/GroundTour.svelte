@@ -89,9 +89,18 @@
   }
 
   // The sun moves with the bar, or with the clock.
+  const shine = (moment: number) =>
+    void walk!.light(blendAt(moment)).then((ok) => (missing = ok ? (missing === LIGHT ? null : missing) : LIGHT));
+  /** Asks again for what a sleeping laptop or a lost connection left out. */
+  function retry() {
+    if (!started || document.hidden) return;
+    if (missing === LIGHT) shine(day.moment);
+    else if (missing && !ready && !opening) void arrive(readUrl());
+  }
+
   $effect(() => {
     if (!started) return;
-    void walk!.light(blendAt(day.moment)).then((ok) => (missing = ok ? (missing === LIGHT ? null : missing) : LIGHT));
+    shine(day.moment);
     const settled = setTimeout(() => ready && walk!.prepare(waysFrom(current)), 600);
     return () => clearTimeout(settled);
   });
@@ -129,9 +138,15 @@
     void arrive(readUrl());
     const back = () => void arrive(readUrl());
     addEventListener('popstate', back);
+    addEventListener('online', retry);
+    document.addEventListener('visibilitychange', retry);
+    const trying = setInterval(retry, 4000);
     return () => {
       stopClock();
       removeEventListener('popstate', back);
+      removeEventListener('online', retry);
+      document.removeEventListener('visibilitychange', retry);
+      clearInterval(trying);
       walk?.destroy();
     };
   });
@@ -172,7 +187,7 @@
       <a href="/" class="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>All blocks</a>
       <h1>{stop.name}</h1>
       <p class="about" aria-live="polite">
-        {#if missing}{missing} could not be loaded. Check your connection, then try again.
+        {#if missing}{missing} could not be loaded{ready && missing !== LIGHT ? '. Check your connection, then try again.' : ' yet. Trying again…'}
         {:else}{stop.about}{/if}
       </p>
     </section>
