@@ -11,7 +11,7 @@ import sys
 
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
-import around, clubhouse, gate3, groundfloor, lane, parking, roads, walls
+import around, blocka, clubhouse, gate3, groundfloor, lane, parking, roads, walls
 
 corners = json.load(open(os.path.join(here, "..", "src", "lib", "turn.json"), encoding="utf8"))["tower"]["corners"]
 fonts = "file:///" + os.path.abspath(os.path.join(here, "..", "node_modules", "@fontsource")).replace("\\", "/").replace(" ", "%20")
@@ -53,10 +53,11 @@ OUT = {n: [g(*p) for p in points] for n, points in {  # Pixels on the old plan, 
     "A": ((112, 290), (290, 262), (305, 352), (118, 383)), "B": ((306, 284), (460, 220), (478, 275), (395, 315), (318, 345)),
     "C": ((445, 122), (595, 70), (608, 135), (528, 160), (538, 255), (495, 270)), "D": ((722, 210), (845, 178), (860, 235), (745, 270)),
     "E": ((628, 165), (690, 160), (705, 295), (580, 320), (575, 262), (640, 250))}.items()}
-SITE = [(-105.9, -54.6), (-85, 9.5), (-88.1, 21.7), (-86, 40), (-81.5, 56.0), (-79.5, 62.5), (-71.6, 64.6), (-69.9, 58.6), *(g(*p) for p in ((632, 47), (653, 135), (707, 124), (724, 203))),
+SITE = [*roads.DRIVE_WALL, (-85, 9.5), (-88.1, 21.7), (-86, 40), (-81.5, 56.0), (-79.5, 62.5), (-71.6, 64.6), (-69.9, 58.6), *(g(*p) for p in ((632, 47), (653, 135), (707, 124), (724, 203))),
         (-26.4, 79.9), (-6.4, 73.0), (-6.4, 69.8), (-9.2, 50.4), (-16.1, 25.0), (-9.8, 21.4), (-9.3, lane.edge(-9.3)), (30, lane.edge(30)), (30.6, 14.8), (35.3, 12.5), (36, 6), (36.6, -1.5), (34.9, -8.5), (32.4, -17.6),
-        (-32.2, -17.6), (-32.0, -0.6), (-43.4, 9.2), (-51.4, 3.8), (-56.4, -12.2), (-61.4, -31.6), (-81.5, -72.5), (-92, -68)]
-GATES = {"1": (-108.4, -73.0), "2": (-87.5, 14.7), "3": (-78.9, 59.8)}
+        (-32.2, -17.6), (-32.0, -0.6), (-43.4, 9.2), (-51.4, 3.8), (-56.4, -12.2), (-61.4, -31.6), (-81.5, -72.5), (-86.6, -80.6), (-101.0, -73.4)]
+OUT["A"] = blocka.A  # From the photos at gate 1.
+GATES = {"1": roads.GATE_1, "2": (-87.5, 14.7), "3": (-78.9, 59.8)}
 
 
 def nearest(a, b):
@@ -282,7 +283,7 @@ s.north(2040, 1130, 70)
 s.ruler(330, 1735, 32)
 key = "".join(f'<div><i style="background:{c}"></i>{t}</div>' for c, t in (("#20384d", "Blocks D, E and F"), ("#5d7488", "Driveways under Block F"), ("#e8c27a", "Block F lobby"), ("#a8532f", "Club house"), ("#7d7466", "Blocks A, B and C"),
                                                                        ("#cf9a7d", "Red brick parking"), ("#8b8f92", "Ramp to the basement"), ("#6b5745;height:4px", "Boundary wall"), ("repeating-linear-gradient(90deg,#f0b71c 0 6px,#22242a 6px 12px);height:8px", "Speed breaker")))
-page("site-map", "Site map", s, f'''<div style="position:absolute;left:330px;top:1250px;width:640px"><h1>Gauri Savitri Heritage</h1><h2 style="margin-top:10px">Site map, revised 26 December 2026</h2>
+page("site-map", "Site map", s, f'''<div style="position:absolute;left:330px;top:1250px;width:640px"><h1>Gauri Savitri Heritage</h1><h2 style="margin-top:10px">Site map, revised 27 December 2026</h2>
 <p style="margin-top:16px">Changed since the old plan: the Club house and pool stand off the end of Block F, Block F's front steps back after the lobby porch, and the building once planned beside the parking is not there.</p>
 <p style="margin-top:14px;font-size:16px">Traced from the old plan, satellite picture and photos; not a survey. Roads and lake: map data © OpenStreetMap contributors.</p></div>
 <div class="key" style="left:330px;top:1555px;font-size:18px;grid-template-columns:auto auto;column-gap:36px">{key}</div>''')

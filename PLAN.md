@@ -77,7 +77,7 @@ From the brochure's typical floor plan. The user says floors 1 to 12 all share i
 | 3 | between C and E | wide gate arch, name wall, barrier, stone wall with three water panels |
 
 - **Order from the lake, left to right:** C, B, A. E stands behind C, and F behind B. The model already has this order.
-- **Heights to correct:** A and B look the same height, about 5 floors above the wall or shops; the model has 6 and 7. C has 6 above its parking, as in the model. The bottom level of A and B is hidden in the pictures.
+- **Heights:** A and B have 5 floors above open parking (`render/blocka.py`, 27 December). C has 6 above its parking, as in the model. The bottom level of A and B is hidden in the pictures.
 - **Style to add:** arched balcony openings on the top floor, brown piers and crowns with small square holes, dark red ribbed strips on C.
 - **Lake side:** painted boundary wall with a row of slim trees, stone bank, and railing with round patterns between blue brick posts.
 
@@ -91,7 +91,7 @@ Built on 26 December from the public map and the satellite picture, in the model
 - **From Gate 3:** courtyard between C and E, past the temple, to F.
 - **Outside, joining the gates:** back lane, round the north of the lake, Pragati Path.
 - **Houses:** along the real lanes, but invented; they are not copies of the neighbours.
-- **Still to check:** Block A looks about 12 m longer towards Pragati Path on the satellite picture than in the model. Whether the lane behind D is a way in (now walled off, since there are three gates).
+- **Still to check:** whether the lane behind D is a way in (now walled off, since there are three gates).
 - **Credit:** the website must show "Map data © OpenStreetMap contributors".
 
 ## Walls
@@ -130,11 +130,14 @@ From your two marked photos of the north lane:
 - **Under Block C** (video `E block C block gate no 3 temple area.mp4`): the wing beside the temple court stands on open parking, and a drive runs straight through it to the lane by the lake, Gate 2 to the right and Block B to the left. Opposite stands a tall curved wall with panels, a long planter, a railing and Ashoka trees; two speed breakers beside it. The basement ramp has red posts and black railings on both walls.
 - **Way in at Gate 3:** open drive between the gate and Block C, with no wall across it (user's note, 27 December); the panels and long planter stand on the boundary wall by the lane, as in the user's video. about 8 m clear between the wall's hedge and Block C; the breaker there is about 3.8 m and leaves more than half open on Block C's side (user's note, scaled off the SUV in the photo from Block E's roof).
 - **North lane, corrected on 27 December** (the user's marks on two porch pictures): between the foot of the ramp and the parked cars there is room for almost 1.5 more cars, so 5.8 m clear, then 4 m for the parked cars: two and a half cars of a Swift's length in line from the planting, checked with test cars. In four frames of the video of 8:09 the gap measures 1.25 to 1.37 lengths of the white WagonR. The slopes end level with the planters' front. The drive is plain grey setts and the bays, 3.6 m deep, the same small bricks in red. Block F is drawn as a rectangle and then fitted to the plot (`parking.fit`), so measure after that step; `sizes-block-f` does. Only the ground tour shows this so far; the turning view, the air view and the flights follow with the next full render.
+- **Gate 1 and Blocks A, B** (three photos of 27 December, in `new picture/gate-1/`): `render/blocka.py` builds both blocks whole, and `render/roads.py` the gate. Block A reaches 12 m nearer to Pragati Path and has shops at that end; Gate 1 stands about 8 m before it with planked posts, white cut-metal panels, pale beams, a split-stone guard room and a low sliding gate. The drive is about 5.5 m clear between Block A's pillars and the planter under the tall wall (`DRIVE_WALL`). Not photographed, so guessed from the drive side: the back of both blocks and Block B's ends. Left out: the picture of a deity, the signs on the gates, shop names. `places.json` still has the old outline and heights of A and B, because the website's air pictures do too; change it with the next full render.
+- **Gate 1 is higher** (the user's mark on the photo along the drive, 27 December): the drive runs downhill from the gate. In all three photos Block A's ledge is at the eye's height from the gate, so the gate, its forecourt and Pragati Path before it stand 0.95 m above the parking (`RISE` in `render/roads.py`), and the drive comes down in about 9 m. The planter steps down with it; the wall's top stays level.
+- **No house by the lane at Gate 3** (the user's mark, 27 December): the ground between the lane and Block C's wall is kept open (`OPEN_GROUND` in `render/scene.py`). The other houses along the lane are invented.
 - **Maps:** `render/map.py` draws the site map and two numbered size sheets from the model's own numbers. Real measurements replace estimates by their number.
 
 ## Missing from the model today
 
-- **Gate 1:** shops under A.
+- **Block C:** arched balconies, dark red strips and brown crowns, as in the photo from Gate 1.
 
 Not copied: number plates, people, laundry, shop names and adverts. Google's pictures are used only to look at, never on the website.
 
