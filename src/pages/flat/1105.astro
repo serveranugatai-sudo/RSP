@@ -1,0 +1,14 @@
+---
+import Base from '../../layouts/Base.astro';
+import FlatView from '../../components/FlatView.svelte';
+import flat from '../../lib/flat-1105.json';
+import project from '../../lib/project.json';
+---
+
+<Base
+  title={`Flat ${flat.id}, ${project.name}`}
+  description={`Walk through Flat ${flat.id}, a ${flat.type} on floor ${flat.floor} of ${project.tower.name} at ${project.name}. ${project.location}.`}
+  day
+>
+  <FlatView client:load />
+</Base>

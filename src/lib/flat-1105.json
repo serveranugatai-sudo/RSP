@@ -1,0 +1,34 @@
+{
+  "id": "1105",
+  "floor": 11,
+  "type": "4 BHK",
+  "area": { "built": 1385, "super": 1800 },
+  "scale": 16.86,
+  "middle": [256, 274],
+  "outline": [[165.5, 372.5, 310.5, 369.5], [165.5, 245, 231, 314], [195, 244, 183, 234], [240, 300, 208.5, 314], [296, 353, 186.5, 314]],
+  "balconies": [[243, 296, 179.5, 209.5], [167, 195, 206.5, 231], [143.5, 165.5, 311.5, 368]],
+  "outside": [[10.26, -6.51], [22.87, -5.51], [24.7, 1.14]],
+  "eye": 1.5,
+  "rooms": [
+    { "id": "drawing", "name": "Drawing hall", "short": "Hall", "size": "10'8\" × 13'5\"", "at": [291, 351], "look": [262, 300], "area": [[238, 305.5, 313, 367]] },
+    { "id": "dining", "name": "Dining", "short": "Dining", "size": "10'0\" × 10'2\"", "at": [291, 292], "look": [256, 280], "area": [[244, 304.5, 262, 312], [217, 244, 287, 311]] },
+    { "id": "lounge", "name": "Family lounge", "short": "Lounge", "size": "9'11\" × 10'2\"", "at": [278, 252], "look": [266, 212], "area": [[244, 296, 210.5, 262]] },
+    { "id": "kitchen", "name": "Kitchen", "short": "Kitchen", "size": "8'9\" × 8'1\"", "at": [229, 217], "look": [207, 193], "area": [[197.5, 240, 186, 231]] },
+    { "id": "corner", "name": "Corner bedroom", "short": "Bedroom", "size": "10'0\" × 14'3\"", "at": [227, 276], "look": [196, 242], "area": [[168.5, 242, 234, 285]] },
+    { "id": "club", "name": "Club-side bedroom", "short": "Bedroom", "size": "10'4\" × 12'10\"", "at": [217, 354], "look": [192, 319], "area": [[168.5, 235, 313.5, 367]] },
+    { "id": "south", "name": "South bedroom", "short": "Bedroom", "size": "11'0\" × 10'2\"", "at": [310, 252], "look": [336, 212], "area": [[299.5, 349.5, 197, 262]] },
+    { "id": "north", "name": "North bedroom", "short": "Bedroom", "size": "10'8\" × 12'4\"", "at": [351, 324], "look": [316, 350], "area": [[307.5, 370, 313.5, 367]] },
+    { "id": "bath-south", "name": "South bathroom", "short": "Bath", "size": "4'3\" × 8'4\"", "at": [325, 271.5], "look": [315, 288], "area": [[307.5, 349.5, 264.5, 287]] },
+    { "id": "bath-north", "name": "North bathroom", "short": "Bath", "size": "4'3\" × 8'4\"", "at": [325, 304.5], "look": [315, 288], "area": [[307.5, 349.5, 289, 311]] },
+    { "id": "bath", "name": "Common bathroom", "short": "Bath", "size": "4'4\" × 9'0\"", "at": [199, 303], "look": [205, 287], "area": [[168.5, 214, 287.5, 311]] },
+    { "id": "balcony", "name": "Main balcony", "short": "Balcony", "size": "6'0\" × 10'10\"", "at": [262, 190], "look": [256, 160], "down": 14, "area": [[243, 296, 179.5, 209.5]] },
+    { "id": "balcony-corner", "name": "Corner balcony", "short": "Balcony", "size": "5'0\" × 5'9\"", "at": [178, 215], "look": [150, 218], "down": 20, "area": [[167, 195, 206.5, 231]] },
+    { "id": "balcony-club", "name": "Club-side balcony", "short": "Balcony", "size": "11'1\" × 5'0\"", "at": [152, 338], "look": [128, 342], "down": 23, "area": [[143.5, 165.5, 311.5, 368]] }
+  ],
+  "doors": [
+    ["drawing", "dining", [280, 312]], ["drawing", "north", [306, 320.5]], ["dining", "lounge", [274, 252]], ["dining", "south", [298, 254]],
+    ["dining", "corner", [233, 286]], ["dining", "club", [225, 312]], ["dining", "bath", [215.5, 304]], ["lounge", "kitchen", [242, 224]],
+    ["lounge", "balcony", [272, 209.5]], ["corner", "balcony-corner", [176.8, 232.5]], ["club", "balcony-club", [167, 339]], ["south", "bath-south", [326, 263]], ["north", "bath-north", [326, 312]]
+  ],
+  "turn": { "frames": 120, "width": 1280, "height": 960, "lens": 1.13, "shift": 0.056, "distance": 25, "tilt": 55, "start": -62, "target": [259, 274], "fill": [0.87, 0.97] }
+}

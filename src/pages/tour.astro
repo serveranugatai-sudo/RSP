@@ -1,0 +1,9 @@
+---
+import Base from '../layouts/Base.astro';
+import GroundTour from '../components/GroundTour.svelte';
+import project from '../lib/project.json';
+---
+
+<Base title={`Walk through ${project.name}`} description={`Walk from Gate 3 past the temple to ${project.tower.name}'s lobby at ${project.name}, by day or by night. ${project.location}.`}>
+  <GroundTour client:load />
+</Base>

@@ -1,7 +1,7 @@
 {
   "frames": 72,
   "litEvery": 2,
-  "every": { "day": 2, "sunset": 1, "night": 2 },
+  "every": 2,
   "fadeFrames": [27, 53],
   "startAngle": 31,
   "radius": 128,
@@ -11,5 +11,5 @@
   "width": 1600,
   "height": 1000,
   "smallWidth": 1000,
-  "tower": { "halfWidth": 23.6, "halfDepth": 11.1, "firstFloor": 3.4, "floorHeight": 3.1 }
+  "tower": { "corners": [[-25.0, -9.3], [24.2, -5.4], [26.4, 8.6], [-26.6, 9.3]], "firstFloor": 3.4, "floorHeight": 3.1 }
 }

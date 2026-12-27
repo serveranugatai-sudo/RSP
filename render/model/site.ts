@@ -33,7 +33,7 @@ const BLOCKS: { floors: number; outline: PlanPoint[] }[] = [
   { floors: 6, outline: [[112, 290], [290, 262], [305, 352], [118, 383]] }, // A
   { floors: 7, outline: [[306, 284], [460, 220], [478, 275], [395, 315], [318, 345]] }, // B
   { floors: 6, outline: [[445, 122], [595, 70], [608, 135], [528, 160], [538, 255], [495, 270]] }, // C
-  { floors: 7, outline: [[722, 210], [845, 178], [860, 235], [745, 270]] }, // D
+  { floors: 6, outline: [[722, 210], [845, 178], [860, 235], [745, 270]] }, // D
   { floors: 10, outline: [[628, 165], [690, 160], [705, 295], [580, 320], [575, 262], [640, 250]] }, // E
 ];
 
@@ -50,7 +50,7 @@ const LAKE_EDGE: PlanPoint[] = [
 ];
 const ROAD: PlanPoint[] = [[-30, -400], [30, -400], [48, 265], [80, 495], [130, 1000], [60, 1000], [15, 495], [0, 165]];
 const GARDEN: PlanPoint[] = [[745, 632], [803, 609], [821, 652], [765, 677]];
-const POOLSIDE_PARK: PlanPoint[] = [[578, 185], [622, 180], [634, 240], [582, 250]];
+const POOLSIDE_PARK: PlanPoint[] = [[577, 185], [597, 185], [597, 250], [577, 251]];
 const TREES: PlanPoint[] = [
   [85, 408], [148, 398], [218, 385], [287, 372], [343, 360], [440, 318], [487, 294], [520, 290], [532, 330], [530, 387],
   [505, 415], [460, 442], [487, 495], [525, 520], [648, 653], [706, 646], [686, 333], [640, 80], [850, 163], [876, 238],
@@ -118,6 +118,9 @@ function buildCars() {
   });
   return parts;
 }
+
+/** The blocks' corners on the ground, in order round each block. */
+export const outlines = () => BLOCKS.map(({ outline }) => outline.map(toGround));
 
 export function buildSite(random: () => number, roomLights: Color[]) {
   const group = new Group();

@@ -1,18 +1,21 @@
 import { createBender, loadShape, type Bender, type Source } from './bend';
-import { HEIGHT, SMALL_WIDTH, WIDTH, contains, project, skyCamera, towerCamera, type Camera, type Point } from './camera';
+import { HEIGHT, SMALL_WIDTH, WIDTH, clubCamera, contains, project, skyCamera, towerCamera, type Camera, type Point } from './camera';
+import { blendAt, HOURS, type Hour } from './day';
 import settings from './turn.json';
 import views from './views.json';
 
 /**
- * A view that turns when dragged or scrolled: the tower, or the whole site from the air.
+ * A view that turns when dragged or scrolled: the tower, the club house, or the whole site from the air.
  * Finished pictures exist every few degrees; bend.ts draws the angles in between, so the
  * turn is continuous and may come to rest anywhere.
  */
-export type Look = 'day' | 'sunset' | 'night';
+/** Where pictures live: one folder for every hour, and one for the lit rooms. */
+export type Look = Hour | 'glow';
 
 export interface TurnOptions<Target> {
-  scene: 'tower' | 'sky';
-  look: Look;
+  scene: 'tower' | 'sky' | 'club';
+  /** The moment of the day to start with; see day.ts. */
+  moment: number;
   canvas: HTMLCanvasElement;
   /** Use the lighter, squarer images made for phones. */
   small: boolean;
@@ -33,38 +36,48 @@ export interface Turn {
   mark(selected: number | null, hovered: number | null): void;
   /** Turns by a share of a full circle; positive is anticlockwise seen from above. */
   turnBy(share: number): void;
-  /** Changes the time of day, fading once the new picture is there. */
-  setLook(look: Look): void;
+  /** Moves the sun; the view follows as soon as the pictures are there. */
+  setMoment(moment: number): void;
+  /** Fetches the view on screen at every hour, before someone moves the sun. */
+  prepareDay(): void;
+  /** Turns to a side, as a share of a full circle from the first view. */
+  face(share: number): void;
   /** Turns back to the first view, where the flights begin and end. */
   home(): Promise<void>;
+  /** Out of sight: gives graphics memory back, keeping the view it rests on. */
+  rest(): void;
   destroy(): void;
 }
 
 const { tower } = settings;
 const SCENES = {
-  /** every: how many steps apart the finished pictures are, which differs by time of day. */
-  tower: { frames: settings.frames, camera: towerCamera, row: (frame: number) => frame, every: (look: Look) => settings.every[look] },
-  // The last row of the shape file is the view from the air.
-  sky: { frames: views.sky.frames, camera: skyCamera, row: () => settings.frames, every: () => 1 },
+  /** every: how many steps apart the finished pictures are. */
+  tower: { frames: settings.frames, camera: towerCamera, row: (frame: number) => frame, every: settings.every },
+  // In the shape file, the views round the tower are followed by the one from the air, then the club house.
+  sky: { frames: views.sky.frames, camera: skyCamera, row: () => settings.frames, every: 1 },
+  club: { frames: views.blocks.Club.frames, camera: clubCamera, row: (frame: number) => settings.frames + 1 + frame, every: 1 },
 };
 
 export const pictureUrl = (look: Look, small: boolean, name: string) => `/views/${look}/${small ? 'small' : 'large'}/${name}`;
 
-export const imageUrl = (look: Look, frame: number, small: boolean, lit = false) =>
-  pictureUrl(look, small, `${String(frame).padStart(2, '0')}${lit ? '-lit' : ''}.webp`);
+export const imageUrl = (look: Look, frame: number, small: boolean) => pictureUrl(look, small, `${String(frame).padStart(2, '0')}.webp`);
 
 const skyUrl = (look: Look, frame: number, small: boolean) =>
   pictureUrl(look, small, frame ? `sky-${String(frame).padStart(2, '0')}.webp` : 'sky.webp');
 
+const clubUrl = (look: Look, frame: number, small: boolean) =>
+  pictureUrl(look, small, frame ? `club-${String(frame).padStart(2, '0')}.webp` : 'Club.webp');
+
+const URLS = { tower: imageUrl, sky: skyUrl, club: clubUrl };
+
 /** The sides of a floor that face the camera, as outlines in full-size picture pixels. */
 function floorSides(camera: Camera, floor: number): Point[][] {
-  const { halfWidth: w, halfDepth: d } = tower;
   const [low, high] = floorHeights(floor);
-  const corners: Point[] = [[-w, -d], [w, -d], [w, d], [-w, d]];
-  const visible = [camera.eye[1] < -d, camera.eye[0] > w, camera.eye[1] > d, camera.eye[0] < -w];
+  const corners = tower.corners as Point[]; // Anticlockwise from the south-west.
   return corners.flatMap((a, i) => {
-    if (!visible[i]) return [];
     const b = corners[(i + 1) % 4];
+    const outside = (b[0] - a[0]) * (camera.eye[1] - a[1]) < (b[1] - a[1]) * (camera.eye[0] - a[0]);
+    if (!outside) return [];
     return [[project(camera, [...a, low]), project(camera, [...b, low]), project(camera, [...b, high]), project(camera, [...a, high])]];
   });
 }
@@ -81,8 +94,21 @@ export function floorAt(camera: Camera, x: number, y: number, floors: number) {
   return null;
 }
 
+/** The outline of a flat on its floor, along the outer walls it has on the side facing the camera; empty from behind. */
+export function flatOutline(camera: Camera, floor: number, walls: Point[]): Point[] {
+  const seen = walls.slice(1).map((b, i) => {
+    const a = walls[i];
+    return (b[0] - a[0]) * (camera.eye[1] - a[1]) < (b[1] - a[1]) * (camera.eye[0] - a[0]);
+  });
+  const shown = walls.filter((_, i) => seen[i - 1] || seen[i]);
+  const [low, high] = floorHeights(floor);
+  return [...shown.map((p) => project(camera, [...p, low])), ...shown.toReversed().map((p) => project(camera, [...p, high]))];
+}
+
 /** Sharp pictures kept on the graphics card at once. */
-const KEPT = 10;
+const KEPT = 18;
+/** Sharp pictures being unpacked, or waiting for the graphics card, at once. */
+const WAITING = 12;
 /** Pictures further apart than this are never bent into one another: buildings would tear. */
 const WIDEST = 21; // degrees
 /** Above this many degrees a second, nobody can tell a sharp picture from a soft one. */
@@ -96,9 +122,17 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
   const cropWidth = small ? SMALL_WIDTH : WIDTH;
   const litEvery = settings.litEvery;
 
-  let look = options.look;
-  const urlOf = (time: Look, frame: number, lit: boolean) =>
-    scene === 'sky' ? skyUrl(time, frame, small) : imageUrl(time, frame, small, lit);
+  /** The moment on screen, and the one it moves towards. */
+  let moment = options.moment;
+  let aim = moment;
+  /** Where the sun's next small step goes; its pictures are needed before it can be taken. */
+  let ahead = moment;
+  const urlOf = (time: Look, frame: number) => URLS[scene](time, frame, small);
+  /** The hours that make up a moment: one, or two to blend. */
+  function hoursAt(at: number): Hour[] {
+    const { from, to, share } = blendAt(at);
+    return share === 0 ? [from] : share === 1 ? [to] : [from, to];
+  }
 
   let bender: Bender | null = null;
   let destroyed = false;
@@ -106,7 +140,8 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
   // Pictures go from the network (files) through decoding (arriving) to the graphics card (sources).
   const files = new Map<string, Promise<Blob | null>>();
   const arriving = new Map<string, Promise<boolean>>();
-  const decoded: { url: string; frame: number; picture: ImageBitmap }[] = [];
+  /** Unpacked and waiting for the graphics card. Each takes 6 MB, so never the same one twice, and never many. */
+  const decoded = new Map<string, { frame: number; picture: ImageBitmap }>();
   /** A small copy of every angle, so even the fastest turn always has a true picture near it. */
   const soft = new Map<string, Source & { frame: number }>();
   const softDecoded: { url: string; frame: number; picture: ImageBitmap }[] = [];
@@ -128,9 +163,10 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
   }
 
   /** Brings a picture to the graphics card; true once it is there or waiting its turn. */
-  function bring(frame: number, lit = false, time = look) {
-    const url = urlOf(time, frame, lit);
-    if (sources.has(url)) return Promise.resolve(true);
+  function bring(frame: number, time: Look) {
+    const url = urlOf(time, frame);
+    if (sources.has(url) || decoded.has(url)) return Promise.resolve(true);
+    if (arriving.size + decoded.size >= WAITING) return Promise.resolve(false);
     let coming = arriving.get(url);
     if (!coming) {
       coming = decode(url, frame).finally(() => arriving.delete(url));
@@ -142,12 +178,22 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
   async function decode(url: string, frame: number) {
     const blob = await fetchFile(url);
     const picture = blob && !destroyed && (await createImageBitmap(blob, AS_IS).catch(() => null));
-    if (!picture) return false;
-    decoded.push({ url, frame, picture });
+    if (!picture) {
+      // Memory can run short for a moment. Ask again soon, or the view would stay soft.
+      if (blob && !destroyed && retries-- > 0) setTimeout(wake, 800);
+      return false;
+    }
+    if (destroyed) {
+      picture.close();
+      return false;
+    }
+    decoded.set(url, { frame, picture });
     wake();
     return true;
   }
 
+  let softTurn = false;
+  let retries = 30;
   /** At most one upload for each drawn picture, so the turn never stutters. */
   function upload() {
     if (!bender) return;
@@ -155,21 +201,29 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
     if (small) {
       if (!soft.has(small.url)) soft.set(small.url, { ...bender.source(small.picture, cameraAt(small.frame), row(small.frame), false), frame: small.frame });
       small.picture.close();
-      if (moving) return;
+      // Turn about with the sharp ones while the view moves, so neither kind waits for all of the other.
+      if (moving && (softTurn = !softTurn)) return;
     }
-    const next = decoded.shift();
+    // The picture nearest the view goes first; ones the turn has already left behind are dropped.
+    const hours = new Set([...hoursAt(moment), ...hoursAt(ahead), ...hoursAt(aim), 'glow'].map((hour) => `/views/${hour}/`));
+    const away = (frame: number) => Math.abs((((frame - position + frames * 1.5) % frames) + frames) % frames - frames / 2) * degrees;
+    let next: string | null = null;
+    for (const [url, { frame, picture }] of decoded) {
+      if ((moving && away(frame) >= 40) || ![...hours].some((start) => url.startsWith(start))) {
+        picture.close();
+        decoded.delete(url);
+      } else if (!next || away(frame) < away(decoded.get(next)!.frame)) next = url;
+    }
     if (!next) return;
-    // Skip pictures the turn has already left behind.
-    const away = Math.abs(((next.frame - position + frames * 1.5) % frames + frames) % frames - frames / 2);
-    if (!sources.has(next.url) && (away * degrees < 40 || !moving)) {
-      sources.set(next.url, { ...bender.source(next.picture, cameraAt(next.frame), row(next.frame), true), frame: next.frame, used: ++clock });
-      while (sources.size > KEPT) {
-        const [url, oldest] = [...sources].reduce((a, b) => (a[1].used < b[1].used ? a : b));
-        bender.release(oldest);
-        sources.delete(url);
-      }
+    const { frame, picture } = decoded.get(next)!;
+    decoded.delete(next);
+    sources.set(next, { ...bender.source(picture, cameraAt(frame), row(frame), true), frame, used: ++clock });
+    picture.close();
+    while (sources.size > KEPT) {
+      const [url, oldest] = [...sources].reduce((a, b) => (a[1].used < b[1].used ? a : b));
+      bender.release(oldest);
+      sources.delete(url);
     }
-    next.picture.close();
   }
 
   /** Files that have arrived, by time of day, so fast turns know what they can show. */
@@ -177,17 +231,29 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
   const failed = new Set<string>();
 
   /** Fetches the turn coarsely first, so an early drag already shows every side. */
-  let requested: Look | null = null;
+  let requested = '';
+  let turned = false;
   async function loadTurn() {
-    if (requested === look) return;
-    requested = look;
-    const wanted = look;
-    const all = Array.from({ length: frames }, (_, i) => i).filter((i) => i % every(wanted) === 0);
-    const order = [8, 4, 2, 1].flatMap((gap) => all.filter((i) => i % gap === 0 && (gap === 8 || i % (gap * 2) !== 0)));
+    turned = true;
+    const wanted = hoursAt(aim);
+    const key = wanted.join();
+    if (requested === key) return;
+    requested = key;
+    // Small copies of hours that are over make room for the new ones.
+    const kept = new Set([...wanted, ...hoursAt(moment)].map((hour) => `/views/${hour}/`));
+    for (const [url, source] of soft) {
+      if ([...kept].some((start) => url.startsWith(start))) continue;
+      bender?.release(source);
+      soft.delete(url);
+    }
+    const all = Array.from({ length: frames }, (_, i) => i).filter((i) => i % every === 0);
+    const order = [8, 4, 2, 1]
+      .flatMap((gap) => all.filter((i) => i % gap === 0 && (gap === 8 || i % (gap * 2) !== 0)))
+      .flatMap((frame) => wanted.map((hour) => [frame, hour] as const));
     const worker = async () => {
-      while (order.length && !destroyed && look === wanted) {
-        const frame = order.shift()!;
-        const url = urlOf(wanted, frame, false);
+      while (order.length && !destroyed && requested === key) {
+        const [frame, hour] = order.shift()!;
+        const url = urlOf(hour, frame);
         const blob = await fetchFile(url);
         if (!blob) {
           failed.add(url);
@@ -195,9 +261,13 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
         }
         here.add(url);
         if (frame % (frames / 36) === 0 && !soft.has(url)) {
+          // Unpacked pictures are large, so wait while enough are queued: a hidden page draws none of them.
+          while (softDecoded.length > 5 && !destroyed && requested === key) await new Promise((done) => setTimeout(done, 60));
+          if (destroyed || requested !== key) return;
           const size = { resizeWidth: small ? 320 : 480, resizeHeight: small ? 320 : 300, resizeQuality: 'medium' } as const;
           const picture = await createImageBitmap(blob, { ...AS_IS, ...size }).catch(() => null);
-          if (picture) softDecoded.push({ url, frame, picture });
+          if (picture && (destroyed || requested !== key)) picture.close();
+          else if (picture) softDecoded.push({ url, frame, picture });
           wake();
         }
         if (moving) wake();
@@ -222,8 +292,6 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
   let request = 0;
   let last = 0;
   let arrived: (() => void) | null = null;
-  let leaving = Infinity;
-  let fading = false;
   let layout = { scale: 1, left: 0, top: 0 };
 
   const toCanvas = ([x, y]: Point): Point => [
@@ -233,11 +301,38 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
 
   /** The closest usable picture at or beyond a position, going one way. */
   function neighbour(start: number, way: 1 | -1, usable: (url: string) => boolean) {
+    const hours = hoursAt(moment);
     for (let gap = 0; gap < frames; gap++) {
-      const url = urlOf(look, wrap(start + gap * way), false);
-      if (usable(url)) return { url, gap, frame: wrap(start + gap * way) };
+      const frame = wrap(start + gap * way);
+      if (hours.every((hour) => usable(urlOf(hour, frame)))) return { gap, frame };
     }
     return null;
+  }
+
+  /** Asks for a view at the hours on screen. */
+  const bringView = (frame: number) => hoursAt(moment).forEach((hour) => failed.has(urlOf(hour, frame)) || void bring(frame, hour));
+
+  /** The finished pictures the view rests on, or lies between. */
+  function resting() {
+    const before = Math.floor(position / every) * every;
+    return position === before ? [wrap(before)] : [wrap(before), wrap(before + every)];
+  }
+
+  /** Moves the sun a little, unless the pictures for that are still on their way. */
+  function moveSun(ease: number) {
+    if (moment === aim) return false;
+    // The short way round: past midnight rather than back through the day.
+    const way = ((aim - moment + 15) % 10) - 5;
+    const next = Math.abs(way) < 0.004 ? aim : (moment + way * ease + 10) % 10;
+    ahead = next;
+    const missing = [...new Set([...hoursAt(next), ...hoursAt(aim)])].flatMap((hour) =>
+      resting().filter((frame) => !sources.has(urlOf(hour, frame)) && !(moving && soft.has(urlOf(hour, frame)))).map((frame) => [frame, hour] as const),
+    );
+    for (const [frame, hour] of missing) void bring(frame, hour);
+    const needed = hoursAt(next);
+    if (missing.some(([, hour]) => needed.includes(hour))) return false;
+    moment = next;
+    return true;
   }
 
   /** Asks for the pictures on either side, and the ones the turn is heading for. */
@@ -245,18 +340,17 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
     const at = Math.floor(position);
     const fetched = (url: string) => here.has(url) || sources.has(url);
     if (Math.abs(speed) * degrees > FAST) return;
-    for (const near of [neighbour(at, -1, fetched), neighbour(at + 1, 1, fetched)]) if (near) void bring(near.frame);
+    for (const near of [neighbour(at, -1, fetched), neighbour(at + 1, 1, fetched)]) if (near) bringView(near.frame);
     if (Number.isInteger(position) && !moving) return;
     if (Math.abs(speed) * degrees > FAST) return;
-    const gap = every(look);
-    const before = Math.floor(position / gap) * gap;
-    for (const frame of [wrap(before), wrap(before + gap)]) if (!failed.has(urlOf(look, frame, false))) void bring(frame);
+    const before = Math.floor(position / every) * every;
+    for (const frame of [wrap(before), wrap(before + every)]) bringView(frame);
     if (Math.abs(speed) < 0.5) return;
     const way = Math.sign(speed);
     const lead = Math.min(3, 1 + Math.ceil(Math.abs(speed) * 0.12));
     for (let i = 1; i <= lead; i++) {
       const ahead = neighbour(way > 0 ? at + 1 + i : at - i, way > 0 ? 1 : -1, fetched);
-      if (ahead) void bring(ahead.frame);
+      if (ahead) bringView(ahead.frame);
     }
   }
 
@@ -278,7 +372,11 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
       if (sharp) sharp.used = ++clock;
       return sharp ?? soft.get(url)!;
     };
-    let [a, b] = [sourceOf(from.url), sourceOf(to.url)];
+    const day = blendAt(moment);
+    const [now, next] = day.share === 1 ? [day.to, day.to] : [day.from, day.share ? day.to : day.from];
+    const later = now === next ? 0 : day.share;
+    const pairOf = (frame: number) => ({ now: sourceOf(urlOf(now, frame)), next: sourceOf(urlOf(next, frame)) });
+    let [a, b] = [pairOf(from.frame), pairOf(to.frame)];
     let between = (position - at + from.gap) / span;
     let seen = position;
     if (span > close) {
@@ -295,15 +393,12 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
     let lit: (Source & { used: number }) | null = null;
     if (scene === 'tower' && lastMarked && glow > 0) {
       const frame = wrap(Math.round(seen / litEvery) * litEvery);
-      lit = sources.get(urlOf(look, frame, true)) ?? null;
+      lit = sources.get(urlOf('glow', frame)) ?? null;
       if (lit) lit.used = clock;
-      else if (still) void bring(frame, true);
+      else if (still) void bring(frame, 'glow');
     }
     const [low, high] = lastMarked ? floorHeights(lastMarked) : [0, 0];
-    const time = Number.isFinite(leaving) ? Math.max(0, (performance.now() - leaving) / 600) : 0;
-    const fade = fading ? (time >= 1 ? 0 : 1 - time * time * (3 - 2 * time)) : 0;
-    if (fading && time >= 1) fading = false;
-    bender.draw(camera, a, b, between * between * (3 - 2 * between), (layout.scale * canvas.width) / canvas.clientWidth, { low, high, glow, dim, lit }, fade);
+    bender.draw(camera, a, b, between * between * (3 - 2 * between), later, (layout.scale * canvas.width) / canvas.clientWidth, { low, high, glow, dim, lit });
 
     options.onMove?.(camera);
     if (lastMarked && glow > 0 && options.onLabel) {
@@ -351,13 +446,14 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
     dim = approach(dim, selected ? 1 : 0);
 
     upload();
+    if (moveSun(reducedMotion ? 1 : 0.14)) changing = true;
     askAhead();
     draw(!pressed && !moving);
     if (position === goal && !speed && arrived) {
       arrived();
       arrived = null;
     }
-    if (changing || decoded.length || softDecoded.length || (fading && Number.isFinite(leaving))) wake();
+    if (changing || decoded.size || softDecoded.length) wake();
   }
 
   function wake() {
@@ -374,7 +470,6 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
     canvas.height = Math.round(h * ratio);
     const scale = Math.max(w / cropWidth, h / HEIGHT);
     layout = { scale, left: (w - cropWidth * scale) / 2, top: (h - HEIGHT * scale) / 2 };
-    fading = false;
     // Setting the size clears the canvas, so repaint before the browser shows it.
     draw(true);
   }
@@ -466,18 +561,21 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
     bender = null;
     sources.clear();
     soft.clear();
+    decoded.forEach(({ picture }) => picture.close());
+    decoded.clear();
     observer.disconnect();
     options.onError();
   });
   on('webglcontextrestored' as keyof HTMLElementEventMap, () => void begin());
 
-  const begin = () => loadShape()
+  const begin = () => loadShape(scene === 'club' ? 'shape-club' : 'shape')
     .then(async (shape) => {
-      if (!(await bring(wrap(Math.round(position / every(look)) * every(look))))) throw new Error('First picture is missing');
+      const first = wrap(Math.round(position / every) * every);
+      if (!(await Promise.all(hoursAt(moment).map((hour) => bring(first, hour)))).every(Boolean)) throw new Error('First picture is missing');
       if (destroyed) return;
-      bender = createBender(canvas, shape, cropWidth, [tower.halfWidth + 1.2, tower.halfDepth + 1.2]);
-      upload();
-      requested = null;
+      bender = createBender(canvas, shape, cropWidth, tower.corners as Point[]);
+      while (decoded.size) upload();
+      requested = '';
       observer.observe(canvas);
       resize();
       options.onReady();
@@ -491,7 +589,7 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
       console.error('Turning view unavailable', error);
       options.onError();
     });
-  void bring(0);
+  for (const hour of hoursAt(moment)) void bring(0, hour);
   void begin();
 
   return {
@@ -504,33 +602,20 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
       void loadTurn();
       head(goal + share * frames, 5);
     },
-    setLook(next) {
-      if (next === look) return;
-      const previous = look;
-      // Keep showing the old time of day until the new pictures have arrived.
-      const gap = every(next);
-      const at = Math.floor(goal / gap) * gap;
-      const needed = goal === at ? [at] : [at, at + gap];
-      void Promise.all(needed.map((frame) => bring(wrap(frame), false, next))).then((all) => {
-        if (destroyed || look !== previous || !bender) return;
-        if (all.includes(false)) return;
-        while (decoded.length) upload();
-        if (draw(false)) {
-          bender.keep();
-          fading = true;
-          leaving = performance.now();
-        }
-        look = next;
-        for (const [url, source] of soft) {
-          if (url.startsWith(`/views/${next}/`)) continue;
-          bender.release(source);
-          soft.delete(url);
-        }
-        softDecoded.splice(0).forEach(({ picture }) => picture.close());
-        requested = null;
-        void loadTurn();
-        wake();
-      });
+    face(share) {
+      void loadTurn();
+      head((Math.round(position / frames) + share) * frames, 2.6);
+    },
+    setMoment(next) {
+      if (next === aim) return;
+      aim = next;
+      if (turned) void loadTurn();
+      wake();
+    },
+    prepareDay() {
+      const frames = resting();
+      const middle = Math.round(aim);
+      for (const step of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5]) for (const frame of frames) void fetchFile(urlOf(HOURS[(middle + step + 20) % 10], frame));
     },
     home() {
       head(Math.round(position / frames) * frames, 5.5);
@@ -539,12 +624,20 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
         wake();
       });
     },
+    rest() {
+      const kept = new Set(resting().flatMap((frame) => hoursAt(moment).map((hour) => urlOf(hour, frame))));
+      for (const [url, source] of sources) {
+        if (kept.has(url)) continue;
+        bender?.release(source);
+        sources.delete(url);
+      }
+    },
     destroy() {
       destroyed = true;
       cancelAnimationFrame(request);
       observer.disconnect();
       events.abort();
-      [...decoded, ...softDecoded].forEach(({ picture }) => picture.close());
+      [...decoded.values(), ...softDecoded].forEach(({ picture }) => picture.close());
       bender?.destroy();
     },
   };

@@ -1,0 +1,730 @@
+---
+import Base from '../../../layouts/Base.astro';
+import FlatDrawing from '../../../components/FlatDrawing.astro';
+import flat from '../../../lib/flat-1105.json';
+import project from '../../../lib/project.json';
+import { chains, doors, feet, FRAME, metres, on, spaces, windows } from '../../../lib/plan';
+
+const VIEWS = [
+  { id: 'realistic', name: 'Realistic', about: 'The furnished flat from straight above. Press a room to stand inside it.' },
+  { id: 'generated', name: 'Generated', about: 'The same flat as a clean plan. Colours show what each room is for.' },
+  { id: 'builder', name: "Builder's drawing", about: 'Walls, doors and sizes, with the points to settle on site.' },
+];
+const KINDS = [['living', 'Living and dining'], ['bed', 'Bedrooms'], ['kitchen', 'Kitchen'], ['bath', 'Bathrooms'], ['open', 'Balconies']];
+const frame = `${FRAME.x} ${FRAME.y} ${FRAME.width} ${FRAME.height}`;
+const share = ([x, y]: number[]) => `left:${(((x - FRAME.x) / FRAME.width) * 100).toFixed(2)}%;top:${(((y - FRAME.y) / FRAME.height) * 100).toFixed(2)}%`;
+/** The scale bar: two metres. */
+const bar = 2 * flat.scale;
+
+// Each row of measurements as lines and words in the drawing's own places.
+const rows = chains.flatMap(({ way, at, from, spans }) =>
+  spans.map(([a, b]) => {
+    const [p, q] = way === 'x' ? [on([a, at]), on([b, at])] : [on([at, a]), on([at, b])];
+    const [s, t] = way === 'x' ? [on([a, from]), on([b, from])] : [on([from, a]), on([from, b])];
+    const mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+    const tick = ([x, y]: number[]) => `M${x - 1.4},${y + 1.4}l2.8,-2.8`;
+    const past = (from: number[], to: number[]) => { const k = 2 / Math.hypot(to[0] - from[0], to[1] - from[1]); return [to[0] + (to[0] - from[0]) * k, to[1] + (to[1] - from[1]) * k]; };
+    return { line: `M${p}L${q}`, reach: `M${s}L${past(s, p)}M${t}L${past(t, q)}`, ticks: tick(p) + tick(q), words: feet(b - a), metric: `${metres(b - a).toFixed(2)} m`, mid, turn: way === 'y' };
+  }),
+);
+const unsure = spaces.filter(({ differs }) => differs);
+---
+
+<Base title={`Floor maps of Flat ${flat.id}, ${project.name}`} description={`Three floor maps of Flat ${flat.id} at ${project.name}: realistic, generated and a builder's drawing with sizes.`} day unlisted>
+  <main class="page">
+    <header>
+      <div class="names">
+        <a href={`/flat/${flat.id}/`} class="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Flat {flat.id}</a>
+        <h1>Floor maps</h1>
+      </div>
+      <nav aria-label="Kind of floor map">
+        {VIEWS.map(({ id, name }) => <a href={`#${id}`}>{name}</a>)}
+      </nav>
+    </header>
+
+    <section id="realistic" aria-labelledby="t-realistic">
+      <div class="head"><h2 id="t-realistic">Realistic</h2><p>{VIEWS[0].about}</p><label class="names-too"><input type="checkbox" checked />Room names</label></div>
+      <div class="plan real">
+        <img src={`/flat/${flat.id}/large/map.webp`} srcset={`/flat/${flat.id}/small/map.webp 976w, /flat/${flat.id}/large/map.webp 2440w`} sizes="(max-width: 700px) 100vw, 112vh" alt={`Flat ${flat.id} furnished, from straight above, north at the top`} width="2440" height="2080" />
+        {spaces.map(({ id, name, short, middle }) => (
+          <a class:list={['name', { tiny: id.startsWith('bath') }]} href={`/flat/${flat.id}/#${id}`} style={share(middle)} aria-label={`Stand in the ${name.toLowerCase()}`}><span class="full">{name}</span><span class="short">{short}</span></a>
+        ))}
+      </div>
+      <p class="foot">Artist's impression. Furniture, colours and finishes are ideas, not what comes with the flat.</p>
+    </section>
+
+    <section id="generated" aria-labelledby="t-generated">
+      <div class="head"><h2 id="t-generated">Generated</h2><p>{VIEWS[1].about}</p></div>
+      <div class="plan drawn">
+        <svg viewBox={frame} role="img" aria-label={`Plan of Flat ${flat.id}, north at the top`}>
+          <FlatDrawing coloured />
+          <g class="scale" transform="translate(68 96)"><path d={`M0,-2v2h${bar}v-2M${bar / 2},-2v2`} /><text x={bar + 3} y="1">2 m</text></g>
+          <g class="north" transform="translate(106 66)"><path d="M0,-9l4.5,11l-4.5,-2.6l-4.5,2.6Z" /><text y="10">N</text></g>
+        </svg>
+        {spaces.map(({ id, called, short, printed, middle }) => (
+          <p class:list={['tag', { tiny: id.startsWith('bath') }]} style={share(middle)}><strong><span class="full">{called}</span><span class="short">{short}</span></strong><small>{printed.join(' × ')}</small></p>
+        ))}
+        <p class="tag front" style={share([on(doors[8].gap.slice(0, 1).concat(372) as [number, number])[0] - 8, -101])}><strong>Front door</strong></p>
+      </div>
+      <ul class="key">
+        {KINDS.map(([kind, name]) => <li><i class={kind}></i>{name}</li>)}
+      </ul>
+      <p class="foot printed">Sizes are the ones printed in the brochure, north to south first.</p>
+    </section>
+
+    <section id="builder" aria-labelledby="t-builder">
+      <div class="head"><h2 id="t-builder">Builder's drawing</h2><p>{VIEWS[2].about}</p><button type="button" id="print" hidden>Print or save as PDF</button></div>
+      <div class="sheet">
+        <div class="wide" tabindex="0" role="group" aria-label="Drawing, scroll sideways on a small screen">
+          <svg viewBox="-150 -134 300 254" role="img" aria-label={`Drawing of Flat ${flat.id} with measurements, north at the top`}>
+            <FlatDrawing />
+            <g class="sizes">
+              {rows.map(({ line, reach, ticks }) => <Fragment><path class="reach" d={reach} /><path d={line} /><path class="tick" d={ticks} /></Fragment>)}
+              {rows.map(({ words, metric, mid, turn }) => <g transform={`translate(${mid})${turn ? ' rotate(-90)' : ''}`}><text y="-1.6">{words}</text><text class="metric" y="5">{metric}</text></g>)}
+            </g>
+            {spaces.map(({ number, called, drawn, middle: [x, y], differs, kind }) => (
+              <g class:list={['room', { differs, tight: kind === 'bath' }]} transform={`translate(${x} ${y})`}>
+                <circle cy={kind === 'bath' ? -3 : -7} r="4" /><text y={kind === 'bath' ? -1.2 : -5.2}>{number}</text>
+                <text class="called" y={kind === 'bath' ? 4.6 : 1.6}>{called}</text>
+                {kind !== 'bath' && <text class="size" y="6.6">{drawn.join(' × ')}</text>}
+              </g>
+            ))}
+            {doors.map(({ code, middle: [x, y] }) => <g class="code" transform={`translate(${x} ${y})`}><rect x="-4" y="-2.7" width="8" height="5.4" rx="1" /><text y="1.5">{code}</text></g>)}
+            {windows.map(({ code, middle: [x, y] }) => <g class="code glassy" transform={`translate(${x} ${y})`}><rect x="-4.4" y="-2.7" width="8.8" height="5.4" rx="2.7" /><text y="1.5">{code}</text></g>)}
+            <g class="north" transform="translate(-138 -108)"><path d="M0,-9l4.5,11l-4.5,-2.6l-4.5,2.6Z" /><text y="10">N</text></g>
+            <g class="scale" transform="translate(98 112)"><path d={`M0,-2v2h${bar}v-2M${bar / 2},-2v2`} /><text x={bar + 3} y="1">2 m</text></g>
+          </svg>
+        </div>
+
+        <aside>
+          <h3>To settle with you</h3>
+          <ol class="ask">
+            {unsure.map(({ number, name, printed, drawn }) => <li><strong>Room {number}, {name}.</strong> The brochure prints {printed.join(' × ')}, but its own drawing measures {drawn.join(' × ')}. Which is right?</li>)}
+            <li><strong>Heights.</strong> Ceiling, door heads, window sills and window heads are not on the plan we have.</li>
+            <li><strong>Walls.</strong> They measure about {feet(3)} outside and {feet(2)} between rooms on the drawing. What are they on site?</li>
+            <li><strong>Columns, beams and pipes.</strong> None are in this drawing. Please mark them.</li>
+          </ol>
+          <h3>Rooms, north to south first</h3>
+          <table>
+            <thead><tr><th>No.</th><th>Room</th><th>Brochure</th><th>Measured</th><th>Metres</th></tr></thead>
+            <tbody>
+              {spaces.map(({ number, name, printed, drawn, metric, differs, open }) => (
+                <tr class:list={{ differs }}><td>{number}</td><td>{name}{open && '*'}</td><td>{printed.join(' × ')}</td><td>{drawn.join(' × ')}</td><td>{metric.join(' × ')}</td></tr>
+              ))}
+            </tbody>
+          </table>
+          <p class="small">*Open to the rooms beside it, so its edges are not walls.</p>
+          <div class="pair">
+            <div>
+              <h3>Doors, clear width</h3>
+              <table><tbody>{doors.map(({ code, name, width }) => <tr><td>{code}</td><td>{name}</td><td>{feet(width)}</td></tr>)}</tbody></table>
+            </div>
+            <div>
+              <h3>Windows and sliding doors</h3>
+              <table><tbody>{windows.map(({ code, name, width }) => <tr><td>{code}</td><td>{name}</td><td>{feet(width)}</td></tr>)}</tbody></table>
+            </div>
+          </div>
+        </aside>
+        <p class="block"><strong>{project.name}, Block F, Flat {flat.id}</strong><span>Floor {flat.floor}. {flat.type}. {flat.area.built.toLocaleString('en-IN')} sq ft built-up.</span><span>Traced from the brochure's typical floor plan. For discussion, not for construction.</span></p>
+      </div>
+    </section>
+  </main>
+</Base>
+
+<script>
+  // One map at a time. Without this script all three simply follow one another.
+  const page = document.querySelector<HTMLElement>('.page')!;
+  const links = [...page.querySelectorAll<HTMLAnchorElement>('header nav a')];
+  function show() {
+    const wanted = links.find((link) => link.hash === location.hash) ?? links[0];
+    page.dataset.view = wanted.hash.slice(1);
+    links.forEach((link) => (link === wanted ? link.setAttribute('aria-current', 'page') : link.removeAttribute('aria-current')));
+    page.querySelectorAll<HTMLElement>('main > section').forEach((part) => (part.hidden = `#${part.id}` !== wanted.hash));
+    scrollTo(0, 0);
+  }
+  addEventListener('hashchange', show);
+  show();
+  const print = document.querySelector<HTMLButtonElement>('#print')!;
+  print.hidden = false;
+  print.addEventListener('click', () => window.print());
+</script>
+
+<style is:global>
+  html {
+    --wall: #29221c;
+  }
+  .drawn .edge, .sheet .edge { fill: none; stroke: var(--wall); stroke-width: 1; }
+  .drawn .mass { fill: var(--wall); }
+  .drawn .gap, .drawn .floor { fill: #f6ecd9; }
+  .drawn .shelf { fill: #e9e8e4; }
+  .drawn .edge { stroke-width: 0.6; }
+  .drawn .ledge { fill: #d3e4cb; stroke: var(--wall); stroke-width: 1.2; }
+  .living { fill: #f6ecd9; background: #f6ecd9; }
+  .bed { fill: #d5e2f0; background: #d5e2f0; }
+  .kitchen { fill: #f7d9a0; background: #f7d9a0; }
+  .bath { fill: #bfe0dd; background: #bfe0dd; }
+  .open { fill: #d3e4cb; background: #d3e4cb; }
+  .drawn .loose *, .drawn .fixed * { fill: #ffffffa6; stroke: #6a5f54; stroke-width: 0.5; }
+  .drawn .fixed path { stroke-width: 0.3; }
+  .pane { fill: #fff; stroke: var(--wall); stroke-width: 0.5; }
+  .openings path { fill: none; stroke: var(--wall); stroke-width: 0.5; }
+  .openings .leaf { stroke-width: 1.3; }
+  .openings .swing { stroke-width: 0.35; }
+
+  .sheet .ledge { fill: #fff; stroke: var(--wall); stroke-width: 0.8; }
+  .sheet .mass { fill: #655b50; }
+  .sheet .gap, .sheet .floor, .sheet .shelf { fill: #fff; }
+  .sheet .fixed * { fill: none; stroke: #7b7064; stroke-width: 0.35; }
+  .sheet .fixed path { stroke-width: 0.2; }
+  .sheet .loose * { fill: none; stroke: #b7ad9f; stroke-width: 0.3; stroke-dasharray: 1.4 1; }
+
+  .north path { fill: var(--wall); }
+  .scale path { fill: none; stroke: var(--wall); stroke-width: 0.8; }
+  .north text, .scale text { fill: var(--wall); font-family: var(--font-sign); font-size: 7px; font-weight: 600; }
+  .north text { text-anchor: middle; }
+
+  @media print {
+    html, body { background: #fff !important; }
+  }
+</style>
+
+<style>
+  .page {
+    min-height: 100dvh;
+    padding: max(1.1rem, env(safe-area-inset-top)) max(1.1rem, env(safe-area-inset-right)) 1.5rem max(1.1rem, env(safe-area-inset-left));
+    background: radial-gradient(circle at 50% 35%, #f4f1ea, #dcdad4);
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: end;
+    gap: 0.9rem 2rem;
+  }
+  .back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    min-height: 2.25rem;
+    margin-left: -0.35rem;
+    padding-right: 0.5rem;
+  }
+  .back:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .back svg {
+    width: 1.25rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  h1,
+  h2,
+  h3,
+  strong {
+    font-family: var(--font-sign);
+    font-weight: 600;
+    line-height: 1.05;
+  }
+  h1 {
+    font-size: 2.75rem;
+  }
+  header nav {
+    display: flex;
+    padding: 0.25rem;
+    border-radius: 0.85rem;
+    background: var(--glass);
+    box-shadow: var(--rim);
+  }
+  header nav a {
+    display: grid;
+    place-items: center;
+    min-height: 2.75rem;
+    padding: 0 1.1rem;
+    border-radius: 0.65rem;
+    font-family: var(--font-sign);
+    font-size: 1.25rem;
+    line-height: 1;
+    white-space: nowrap;
+    transition: background-color 150ms ease-out;
+  }
+  header nav a:hover {
+    background: var(--glass-hot);
+  }
+  header nav a[aria-current] {
+    background: var(--gold);
+    color: var(--on-lamp);
+  }
+  section {
+    scroll-margin-top: 30rem; /* The address names a map; the page still opens at its top. */
+    margin-top: 1rem;
+  }
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.3rem 1.25rem;
+  }
+  /* The tab already says which map this is. */
+  .page[data-view] h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  h2 {
+    font-size: 2rem;
+  }
+  .plan {
+    position: relative;
+    width: min(100%, (100dvh - 12.5rem) * 244 / 208);
+    min-width: min(100%, 34rem);
+    aspect-ratio: 244 / 208;
+    margin: 0.4rem auto 0;
+  }
+  .plan img,
+  .plan svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .plan img {
+    filter: drop-shadow(0 6px 14px #231d1740);
+  }
+  .names-too {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.25rem;
+    cursor: pointer;
+  }
+  .names-too input {
+    width: 1.15rem;
+    height: 1.15rem;
+    accent-color: var(--wall);
+  }
+  /* Hidden names still open their rooms, and show when pointed at. */
+  #realistic:has(.names-too input:not(:checked)) .name:not(:hover, :focus-visible) {
+    opacity: 0;
+  }
+  .short {
+    display: none;
+  }
+  .name,
+  .tag {
+    position: absolute;
+    translate: -50% -50%;
+    white-space: nowrap;
+    text-align: center;
+  }
+  .name {
+    padding: 0.25rem 0.65rem;
+    border-radius: 0.5rem;
+    background: #f8f8f6e0;
+    box-shadow: 0 2px 10px #231d1733;
+    font-size: 0.875rem;
+    font-weight: 500;
+    transition:
+      background-color 150ms ease-out,
+      opacity 150ms ease-out;
+  }
+  .name::before {
+    content: '';
+    position: absolute;
+    inset: -0.5rem -0.15rem;
+  }
+  .name:hover {
+    background: var(--color-lamp);
+    color: var(--on-lamp);
+  }
+  .tag {
+    padding: 0.15rem 0.4rem;
+    border-radius: 0.4rem;
+    background: #ffffffbf;
+    line-height: 1.15;
+    pointer-events: none;
+  }
+  .tag strong {
+    display: block;
+    font-size: 1.125rem;
+  }
+  .tag small {
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .tiny {
+    font-size: 0.8125rem;
+  }
+  .tiny strong {
+    font-size: 0.9375rem;
+  }
+  .tiny .full {
+    display: none;
+  }
+  .tiny .short {
+    display: inline;
+  }
+  .front {
+    background: none;
+  }
+  .foot,
+  .small {
+    color: var(--quiet);
+    font-size: 0.875rem;
+    line-height: 1.4;
+  }
+  .foot {
+    margin-top: 0.6rem;
+    text-align: center;
+  }
+  .key {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.35rem 1.25rem;
+    margin-top: 0.6rem;
+    font-size: 0.9375rem;
+  }
+  .key li {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+  .key i {
+    width: 1rem;
+    height: 1rem;
+    border-radius: 0.2rem;
+    box-shadow: 0 0 0 1px #29221c66;
+  }
+
+  #print {
+    min-height: 2.75rem;
+    margin-left: auto;
+    padding: 0 1.1rem;
+    border-radius: 0.65rem;
+    background: var(--wall);
+    color: #fff;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  #print:hover {
+    background: #40362d;
+  }
+  .sheet {
+    display: grid;
+    gap: 1.25rem 2rem;
+    margin-top: 0.8rem;
+    padding: 1.25rem;
+    border-radius: 0.5rem;
+    background: #fff;
+    box-shadow: 0 10px 30px #231d1726;
+  }
+  .wide {
+    overflow-x: auto;
+  }
+  .wide svg {
+    display: block;
+    width: 100%;
+    min-width: 46rem;
+  }
+  .sheet svg text {
+    text-anchor: middle;
+    fill: var(--wall);
+    font-family: var(--font-sans);
+    font-size: 5px;
+    font-variant-numeric: tabular-nums;
+  }
+  .sheet .scale text {
+    text-anchor: start;
+  }
+  .sizes path {
+    fill: none;
+    stroke: #2b6a9b;
+    stroke-width: 0.35;
+  }
+  .sizes .reach {
+    stroke: #9db9ce;
+    stroke-width: 0.25;
+  }
+  .sizes .tick {
+    stroke-width: 0.8;
+  }
+  .sheet .sizes text {
+    fill: #1f567f;
+    font-weight: 500;
+  }
+  .sheet .sizes .metric {
+    font-size: 3.8px;
+    font-weight: 400;
+  }
+  .room circle {
+    fill: #fff;
+    stroke: var(--wall);
+    stroke-width: 0.5;
+  }
+  .sheet .room text {
+    paint-order: stroke;
+    stroke: #fff;
+    stroke-width: 1.4px;
+    stroke-linejoin: round;
+  }
+  .sheet .room .called {
+    font-size: 5px;
+    font-weight: 500;
+  }
+  .sheet .room .size {
+    font-size: 4.6px;
+  }
+  .sheet .tight .called {
+    font-size: 4px;
+  }
+  .sheet .differs circle {
+    fill: #b3261e;
+    stroke: #b3261e;
+  }
+  .sheet .differs circle + text {
+    fill: #fff;
+    stroke: none;
+  }
+  .sheet .differs .size {
+    fill: #b3261e;
+  }
+  .code rect {
+    fill: #fff;
+    stroke: var(--wall);
+    stroke-width: 0.35;
+  }
+  .glassy rect {
+    stroke: #2b6a9b;
+  }
+  .sheet .code text {
+    font-size: 4px;
+  }
+  h3 {
+    margin: 1.1rem 0 0.4rem;
+    font-size: 1.25rem;
+  }
+  aside > h3:first-child {
+    margin-top: 0;
+  }
+  .ask {
+    display: grid;
+    gap: 0.45rem;
+    padding-left: 1.2rem;
+    list-style: decimal;
+    line-height: 1.4;
+  }
+  .ask strong {
+    font-family: var(--font-sans);
+    font-weight: 500;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+  }
+  th,
+  td {
+    padding: 0.22rem 0.6rem 0.22rem 0;
+    border-bottom: 1px solid #e6e0d6;
+    text-align: left;
+    font-weight: 400;
+    white-space: nowrap;
+  }
+  th {
+    color: var(--quiet);
+  }
+  td:last-child,
+  th:last-child {
+    padding-right: 0;
+    text-align: right;
+  }
+  tr.differs td {
+    color: #b3261e;
+    font-weight: 500;
+  }
+  aside {
+    min-width: 0;
+    overflow-x: auto;
+  }
+  .small {
+    margin-top: 0.35rem;
+  }
+  .pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: 0 1.75rem;
+  }
+  .block {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 1.5rem;
+    padding-top: 0.8rem;
+    border-top: 2px solid var(--wall);
+    font-size: 0.9375rem;
+  }
+  .block strong {
+    font-size: 1.125rem;
+  }
+
+  @media (min-width: 1200px) {
+    .sheet {
+      grid-template-columns: minmax(0, 1.45fr) minmax(26rem, 1fr);
+      align-items: start;
+    }
+    .wide {
+      position: sticky;
+      top: 1rem;
+    }
+    .block {
+      grid-column: 1 / -1;
+    }
+  }
+  /* A wide screen gives the two maps its whole height, with their words down the left. */
+  @media (min-width: 1280px) {
+    .page[data-view]:not([data-view='builder']) {
+      position: relative;
+      height: 100dvh;
+      min-height: 34rem;
+      overflow: hidden;
+    }
+    .page[data-view]:not([data-view='builder']) section:not([hidden]) {
+      position: absolute;
+      inset: 1.1rem;
+      z-index: 0;
+      display: grid;
+      grid-template: auto 1fr auto auto / 16rem minmax(0, 1fr) 22.5rem;
+      margin: 0;
+      pointer-events: none;
+    }
+    .page[data-view]:not([data-view='builder']) section > * {
+      pointer-events: auto;
+    }
+    .page[data-view]:not([data-view='builder']) header {
+      position: relative;
+      z-index: 1;
+      align-items: start;
+      pointer-events: none;
+    }
+    header > * {
+      pointer-events: auto;
+    }
+    .page[data-view]:not([data-view='builder']) .head {
+      grid-area: 1 / 1;
+      display: grid;
+      margin-top: 6.2rem;
+      line-height: 1.4;
+      text-wrap: balance;
+    }
+    .page[data-view]:not([data-view='builder']) .plan {
+      grid-area: 1 / 2 / 5 / 3;
+      width: auto;
+      min-width: 0;
+      max-width: 100%;
+      height: min(100%, (100vw - 42rem) * 208 / 244);
+      margin: auto;
+    }
+    .page[data-view]:not([data-view='builder']) .key {
+      grid-area: 3 / 1;
+      display: grid;
+      justify-content: start;
+    }
+    .page[data-view]:not([data-view='builder']) .foot {
+      grid-area: 4 / 1;
+      text-align: left;
+    }
+  }
+  @media (max-width: 700px) {
+    h1 {
+      font-size: 2.25rem;
+    }
+    header nav {
+      width: 100%;
+    }
+    header nav a {
+      flex: 1 1 auto;
+      padding-inline: 0.4rem;
+      font-size: 1.125rem;
+    }
+    .plan {
+      width: calc(100% + 1.2rem);
+      margin-inline: -0.6rem;
+    }
+    .full {
+      display: none;
+    }
+    .short {
+      display: inline;
+    }
+    .name {
+      padding: 0.1rem 0.35rem;
+      font-size: 0.75rem;
+    }
+    .tag {
+      padding: 0 0.2rem;
+    }
+    .tag strong {
+      font-size: 0.8125rem;
+    }
+    .tag small,
+    .printed {
+      display: none;
+    }
+    .sheet {
+      margin-inline: -0.6rem;
+      padding: 0.9rem;
+    }
+    #print {
+      margin-left: 0;
+    }
+  }
+  @media print {
+    @page {
+      size: A3 landscape;
+      margin: 10mm;
+    }
+    .page {
+      min-height: 0;
+      padding: 0;
+      background: none;
+    }
+    header,
+    .head {
+      display: none;
+    }
+    section {
+      margin: 0;
+    }
+    .sheet {
+      grid-template-columns: 1.45fr 1fr;
+      gap: 6mm 9mm;
+      margin: 0;
+      padding: 0;
+      box-shadow: none;
+    }
+    .wide {
+      position: static;
+      overflow: visible;
+    }
+    .wide svg {
+      min-width: 0;
+    }
+    .block {
+      grid-column: 1 / -1;
+    }
+    table {
+      font-size: 0.75rem;
+    }
+    .ask {
+      font-size: 0.8125rem;
+    }
+    .plan {
+      width: 260mm;
+    }
+  }
+</style>

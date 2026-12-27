@@ -1,0 +1,169 @@
+# Gauri Savitri Heritage: tour plan
+
+Draft, 26 December 2026. Sources: your 20 marked photos, 7 E block photos, 4 videos, the old site plan and satellite measurements.
+
+## What each place gets
+
+| Place | Outside | Ground level | Inside |
+|---|---|---|---|
+| Block F | full, turning | full: 3 driveways, parking, lobby | full: lobby, lifts, flats, roof |
+| Club house | full, turning | lawn, pergolas, pool | full, floor by floor |
+| Block E | better detail, turning | courtyard, temple, driveway through to D, basement ramp | no |
+| Block D | better detail, turning | driveway and parking | no |
+| Blocks A, B, C | realistic, turning | only what is seen from the road | no |
+
+## Block F ground floor, as seen in the videos
+
+- **Driveway 1** (Block E end): runs straight through. Cars and motorbikes on both sides, a staircase on the right. Comes out facing the play area.
+- **Driveway 2** (middle): runs straight through, from the south drive beside the water plant room to the motorbike row on the north lane. The lobby's side door opens onto it.
+- **Driveway 3** (Club house end): blocked by the lobby. North side: marble porch and the lobby's glass front door. South side: a parking bay ending at a wall with two windows.
+- **Lobby**: dark marble floor, three kinds of lit ceiling, guard's desk, two lifts in a grey stone wall, a glass-walled room opposite, a window at the far end.
+
+Built on 26 December: driveways, parking, staircase, lobby and lifts, checked in test pictures. Under F stand 18 cars and 29 motorbikes and scooters, placed from the videos where they show them. The lights under F stay on all day.
+Guesses to confirm: the closed room at the north-east corner, the exact size of the room opposite the lifts, and what is in it.
+
+### Parking
+
+| Where | Spaces | How sure |
+|---|---|---|
+| Under F, row by the west edge | 6 | counted on the old map |
+| Between driveways 1 and 2, two rows | 13 | counted on the old map |
+| Between driveways 2 and 3, around the core | 8 | counted on the old map |
+| Club house end | 11 | counted on the old map |
+| **Under F, total** | **about 38** | bay boards 14, 24, 29 and 30 are where this count puts them |
+| North lane, red brick strip | 10 on the map | videos: at least 3 cars and 8 motorbikes |
+| South drive | none marked | videos: 7 cars parked along it |
+| Basement (blocks D, E, F) | unknown | needs a video or a count |
+
+### Size check
+
+Bays 5 m deep and driveways about 5.5 m wide add up to 51.5 m along the building:
+5 + 5.5 + 10 + 5.5 + 10 + 5.5 + 10. The satellite measurement is about 51 m, so F's length is well supported.
+Six bays plus the staircase give about 18 m across the west end; the satellite gives about 19 m.
+
+## Block F's flats
+
+From the brochure's typical floor plan. The user says floors 1 to 12 all share it, so 8 flats a floor and 96 in all. Flats 05 to 08 face south, 01 to 04 north.
+
+| Flat | 01 | 02 | 03 | 04 | 05 | 06 | 07 | 08 |
+|---|---|---|---|---|---|---|---|---|
+| Type | 3 BHK | 3 BHK | 3 BHK | 3 BHK | 4 BHK | 3 BHK | 3 BHK | 3 BHK |
+| Built-up, sq ft | 1345 | 1187 | 1142 | 1187 | 1385 | 1097 | 1197 | 1345 |
+| Super built-up, sq ft | 1748 | 1543 | 1488 | 1543 | 1800 | 1426 | 1556 | 1748 |
+
+**Flat 1105** has its own page, `/flat/1105/`, reached from floor 11. You can turn the whole flat with its ceiling off, press a room to stand in it, look all round, and walk on through the doors. A small plan shows the room and the way you look.
+
+- **Files:** `render/flat.py` is the model, `render/flat.sh` makes the pictures, `src/lib/flat-1105.json` says where rooms and cameras are (both the model and the page read it).
+- **From the plan:** walls, doors, windows and where the furniture stands. The south bedroom is drawn about 12.6 ft long but labelled 11 ft; the model follows the drawing.
+- **Guesses until there are photos:** colours, floors, door style, window sizes, ceilings with hidden light, kitchen and bathroom fittings. The page says so.
+- **Outside the windows:** the site's own model from the height of floor 11, in the morning. Each of the three balconies has its own view (`view-balcony*.exr`), because the Club house is close.
+- **On the building:** Flat 1105 is the south corner facing the Club house. Choosing floor 11 outlines it and links to it (`outside` in `flat-1105.json`).
+- **Colours:** no blue in the design (27 December). Menus are warm near-black glass with ivory text, gold only marks what is chosen, and at night the site takes the strong blue out of its pictures while they show (`toneAt` in `src/lib/day.ts`); by day they are untouched.
+- **Floor maps:** `/flat/1105/maps/` shows the same flat three ways: Realistic (rendered from straight above), Generated (coloured plan) and Builder's drawing (sizes, doors, windows, points to settle; prints on one A3 sheet). It is not linked from the public pages and asks search engines to leave it out. `src/lib/flat-1105-plan.json` holds the walls, doors and windows for both the model and the drawings, `src/lib/plan.ts` turns them into shapes and sizes, and `flat.py`'s `map` view makes the picture.
+- **To settle with the builder:** the South bedroom is printed 11'0" × 10'2" but drawn 12'8" × 9'9"; also heights, wall thickness, columns, beams and pipes.
+- **Another flat** needs its own plan traced in the same way: `flat-1105-plan.json` holds 1105's walls, `flat.py` its furniture.
+
+### Ideas not used yet
+
+1. Press a floor and the floors above lift away, so you look down into the flat.
+2. The hour stays the same inside and outside.
+
+## The three gates and Blocks A, B, C
+
+| Gate | Where | What to model |
+|---|---|---|
+| 1 | Block A, on Pragati Path | tall gate arch, barred gates, stone guard room with one window, hedge and palms behind black railings, shops under A |
+| 2 | Block C, on the side lane; B is across the entrance | low green gate, small guard hut with a red tiled roof, slate planters either side |
+| 3 | between C and E | wide gate arch, name wall, barrier, stone wall with three water panels |
+
+- **Order from the lake, left to right:** C, B, A. E stands behind C, and F behind B. The model already has this order.
+- **Heights to correct:** A and B look the same height, about 5 floors above the wall or shops; the model has 6 and 7. C has 6 above its parking, as in the model. The bottom level of A and B is hidden in the pictures.
+- **Style to add:** arched balcony openings on the top floor, brown piers and crowns with small square holes, dark red ribbed strips on C.
+- **Lake side:** painted boundary wall with a row of slim trees, stone bank, and railing with round patterns between blue brick posts.
+
+## Roads and walking routes
+
+Built on 26 December from the public map and the satellite picture, in the model; not yet in the website's pictures.
+
+- **Roads:** Pragati Path with traffic, poles and wires; the back lane past Gates 2 and 3; the lakeside drive; the lanes north and east. The lake has its real shape.
+- **From Gate 1:** lakeside drive past A and B, to the paved square inside Gate 2.
+- **From Gate 2:** between B and C, to F's front.
+- **From Gate 3:** courtyard between C and E, past the temple, to F.
+- **Outside, joining the gates:** back lane, round the north of the lake, Pragati Path.
+- **Houses:** along the real lanes, but invented; they are not copies of the neighbours.
+- **Still to check:** Block A looks about 12 m longer towards Pragati Path on the satellite picture than in the model. Whether the lane behind D is a way in (now walled off, since there are three gates).
+- **Credit:** the website must show "Map data © OpenStreetMap contributors".
+
+## Walls
+
+Built on 26 December:
+
+- **Inside F:** white walls round the lobby, lifts, staircase and meter room; low walls where parking bays face outwards.
+- **Round the site:** plaster wall with posts, about 2 m high, from Gate 2 past C to Gate 3, round E and D and the lane garden, and behind A and B to the play area. It follows the line on the old site plan; the height and finish are my guess where no photo shows them.
+- **Still to add:** cream lattice on the ramp wall.
+
+## Around Block F
+
+Built on 26 December from your photos and videos, checked in test pictures:
+
+- **Gate 3:** flat-topped gate with a sliding gate and lit guard room, the lit wall with three niches and granite basins, panel walls with lamps, hedge, palms, speed bump.
+- **Way past Block E:** panel wall, mirror and curved planter at the turn, "DRIVE WAY" board, second lit wall, then the lane between E and D. At least 3.2 m clear all the way; narrowest at the mirror corner.
+- **Block E ground floor:** open parking, driveway through to the lane facing D, lobby door, windows and planters. Block C's parking is open too, where it shows from the gate.
+- **Temple:** steps, tiled path, benches, potted palms, twin lanterns, lawn with hedge and railing.
+- **Both drives by F:** small square paving with red slabs, covers, water tanks, more parked cars.
+- **Added for looks, not there today:** lights on the temple's spire and roof edge; Block E's light lines, window surrounds and extra floodlights.
+- **Block D, for its own step:** your photo of 26 December shows framed balcony groups, corner balconies, brown recesses with pipes, roof floodlights and open parking.
+
+## Corrections of 26 December, evening
+
+From your two marked photos of the north lane:
+
+- **Club house, lawn and pool:** moved about 9 m towards the south drive. The Club house now stands off the end of Block F, which hides most of it from the lane.
+- **Block F's front:** steps back about 3 m after the lobby porch, not before it (the user's video of 8:09). Along the north front there are three openings (driveways 1 and 2, the lobby porch) and a **fourth** in the set-back wall, 2.4 m wide, with a planter curving round to it (corrected on 27 December, below: it is on the Club house end).
+- **North lane:** Block F to the planting is two WagonRs, 7 to 7.5 m with the parking (the user's measure), not 10 m plus 5.6 m. The bays, planting and wall moved in to match, all along the long front; past the last bay the palms step in, opposite the set-back.
+- **Daylight pictures** in `new picture/` (private, not in the repository) show Blocks C, D and E, the mirror corner and the drives. They are the reference for step 5.
+- **Speed breakers:** six, placed from the user's video: ramp mouth (Block F's corner to the ramp wall), Block E's corner towards Block D, beside Block E before the mirror, past Block E's front, inside Gate 3, and across the south drive by the play area.
+- **From Block E's roof** (three photos, later the same day): an open basement ramp runs beside the lawn, between Block C's drive and the temple garden, and goes down under Block E. The lawn is a strip, not a square. A tiled-roof cottage, a grey cabinet and two cars stand past Block C. Block D's front (`render/blockd.py`): brown wall, wide middle balcony in a cream frame, corner balconies with crossed railings and grilles, sloped slab, crown with two vents, floodlit corners, roof terrace with stair room; six floors of flats, counted in the photo. Its long side towards Gate 3 follows the night photo from the lane; the corner balconies are still flat on that side. The website's pictures do not show this Block D yet: they come from the render of 26 December, 3:30 am, and change with the next full render. Both breakers at Gate 3 match. The neighbour's house beyond Gate 3's right wall is outside the site (the red line) and is left out.
+- **Block F from Block E's roof and from Pragati Path** (three photos): the red line confirms the set-back after the porch. The south side has four equal bays with shafts between and a window column at each corner; the end facing Block E has two bays side by side; a long plain room with a mast stands behind the middle crowns.
+- **Block F's Club house end** (27 December: photo and video from the Club house window, photo from below, brochure plan): from the south, open corner balconies with rails on two sides, hooded windows, a brown recess with pipes, then three columns of balconies, each further out than the last: one of flat 05, two of flat 04. On the south side a pipe recess stands between the kitchen window and the main balcony. It is `EAST_END` and `CORNER` in `render/model/building.ts`. The website's turning pictures show it only after the next full render.
+- **Block F's end, ground level** (video of 27 December, 1:50 am, from the Club house window): the opening with the yellow sheet is under the middle balconies on the Club house end, over a low wall with stepped slate planters. At the user's wish the model shows a **designed yellow cover** there instead of the sheet: ochre slats and lattice in slim brown frames, lit from above. South of it the ground floor is a closed cream room up to the corner, with a slit window, a barred window under the pipes and a louvred window on the south side; the north corner is a blank cream wall. The brown band follows the balconies, a brown strip runs up between the first and second balcony columns, and the pipes are light tan.
+- **Under Block C** (video `E block C block gate no 3 temple area.mp4`): the wing beside the temple court stands on open parking, and a drive runs straight through it to the lane by the lake, Gate 2 to the right and Block B to the left. Opposite stands a tall curved wall with panels, a long planter, a railing and Ashoka trees; two speed breakers beside it. The basement ramp has red posts and black railings on both walls.
+- **Way in at Gate 3:** about 8 m clear between the wall's hedge and Block C; the breaker there is about 3.8 m and leaves more than half open on Block C's side (user's note, scaled off the SUV in the photo from Block E's roof).
+- **North lane:** the red strip is 3.3 m deep and leaves about 4 m of drive (scaled off a parked Swift); 7.3 m in all, as the user said.
+- **Maps:** `render/map.py` draws the site map and two numbered size sheets from the model's own numbers. Real measurements replace estimates by their number.
+
+## Missing from the model today
+
+- **Gate 1:** shops under A.
+
+Not copied: number plates, people, laundry, shop names and adverts. Google's pictures are used only to look at, never on the website.
+
+## The site
+
+Opens with a choice: **Gate 3** (main entrance) or **From the air**. Gates 1 and 2 are marked on the small map and can be tapped to start there. Three ways round, always one tap apart:
+
+1. **Aerial tour**: what exists now, with every block turning.
+2. **Ground tour**: about 24 standing points. Look all round at each one and tap an arrow to move on.
+3. **Guided tour**: plays by itself for about 2 minutes, Gate 3 to E, F lobby, a flat, the roof, Club house, pool. Captions; pause or step off anywhere.
+
+Desktop: the picture fills the screen and small frosted glass menus sit in its corners, so nothing covers the building (changed on 26 December at the user's request; before, a panel took a third of the screen). Phone: picture on top, one dark strip of menus below, no scrolling. Both keep the day and night bar and a small map showing where you are.
+
+## Steps
+
+Agreed goals: F and the Club house in full with their insides, D and E good-looking, A, B and C real and turning, three tours starting at Gate 3 or from the air, a premium design that works on phones.
+
+1. **Finish what is open**: Club house 360 onto the local site and tested; test pictures of Blocks F, D and C, the garden, the ramp and Gate 3 compared with the photos and corrected. *Club house 360, its flight and Flat 1105 are on the local site (26 December). Block D's front and its long side are rebuilt from the photos and checked by day and night. Step 1 is finished.* Blocks A to F fade in until their flights are rendered in step 5.
+2. **Ground tour trial**: Gate 3, the temple court and Block F's lobby, linked and tried on a phone. It settles look, speed and render time for all 24 points. *Built on 27 December at `/tour/`: nine stops from Gate 3 to the lifts, four times of day, tested at computer, phone and tablet sizes; not yet on a real phone; waiting for the user's approval. A stop takes about 4.6 minutes at 4096 × 2048, so 24 stops take about 1 h 50 min and the 15 still to come about 1 h 10 min. `render/hours.py` renders each picture in two halves, because a whole one does not fit in memory; `render/tour.sh` joins them and makes the web pictures. Run neither beside another render.*
+3. **New design**: built on 26 December for what exists now: full-screen picture with frosted glass menus (smoked over the buildings, clear in the flat): blocks in a row top right with a small picture on hover, Block F's floors down the right edge, map and time bar bottom left, turn arrows bottom right; the flat's rooms behind a Rooms button. Ideas from springs.estate, era.estate and the Aurelia demo. Keep the middle of the picture clear: wide screens already trim its top and bottom. Still to come: the start screen with Gate 3, once the ground tour exists. `render/thumbs.sh` makes the small pictures in the list.
+4. **The rest of the model**: finish D and E, then A, B, C with Gates 1 and 2; insides of the Club house and Block F's flats once photos and flat plans arrive.
+5. **Final render and launch**: run `scene.py` with `shape` first, then the render, then `images.sh` to the end: pictures and shapes from different renders make the turning view ghost, as on 26 December. Everything once (about 4.5 hours for the present views, more with the 24 points), with the Club house (8.7 m south) and Block D's height put right in `places.json`; then the guided tour, phone testing and publishing.
+
+Needed from the user: Block F flat plans and photos of a flat; photos or a video inside the Club house; logo, phone number, RERA number and which flats are available. Step 4's interiors and step 5's launch wait for these; nothing before them does.
+
+## Two laptops
+
+- **This laptop** (graphics card): the 3D model and all rendering.
+- **HP ProBook**: website design and code, texts, phone testing. Not rendering.
+- Share work through GitHub, one branch each, never the same files at once.
+- Both use the same Claude account, so they also share its usage limit.
+- The GitHub repository is public. Site photos and videos stay out of it.

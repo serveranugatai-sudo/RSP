@@ -13,7 +13,7 @@ import numpy as np
 
 # Too thin, too small or too flat against a wall to matter for bending.
 SKIPPED = ("house windows", "house lights", "far rails", "part 1f1712", "bike", "gate iron",
-           "lane iron", "lane yellow", "gate bulb", "club groove", "far lit", "far dark", "land", "field")
+           "lane iron", "lane yellow", "gate bulb", "club groove", "club jaali", "fine", "gate E rails", "gate E frame", "garden stepping", "far lit", "far dark", "land", "field")
 LIMIT = 1950  # metres; int16 at 6 cm reaches this far
 UNIT = 0.06
 

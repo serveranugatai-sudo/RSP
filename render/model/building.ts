@@ -107,9 +107,9 @@ function floodlit(top: number, lamps: Vector3[]) {
   return material;
 }
 
-type Segment = { kind: 'bay' | 'framed' | 'hooded' | 'plain' | 'shaft' | 'slit' | 'narrow'; w: number };
+type Segment = { kind: 'bay' | 'framed' | 'hooded' | 'plain' | 'shaft' | 'slit' | 'narrow' | 'column' | 'pipes' | 'corner'; w: number };
 
-// Read right to left off the photos of the long side. Widths are relative.
+// Read right to left off the photos of the north side. Widths are relative.
 const LONG_SIDE: Segment[] = [
   { kind: 'framed', w: 4 },
   { kind: 'bay', w: 6.6 },
@@ -126,17 +126,51 @@ const LONG_SIDE: Segment[] = [
   { kind: 'slit', w: 1.8 },
   { kind: 'bay', w: 6.6 },
 ];
-// The photos only show this side at a glancing angle.
-const SHORT_SIDE: Segment[] = [
-  { kind: 'framed', w: 3 },
+// The south side, from the photo off Pragati Path: four equal bays, with open shafts between them.
+const SOUTH_SIDE: Segment[] = [
+  { kind: 'framed', w: 2.8 },
+  { kind: 'pipes', w: 0.9 },
+  ...[0, 1, 2].flatMap((): Segment[] => [
+    { kind: 'bay', w: 6.4 },
+    { kind: 'plain', w: 2.6 },
+    { kind: 'shaft', w: 1.8 },
+    { kind: 'plain', w: 2.6 },
+  ]),
   { kind: 'bay', w: 6.4 },
-  { kind: 'plain', w: 3.2 },
-  { kind: 'bay', w: 6.4 },
-  { kind: 'framed', w: 3 },
+  { kind: 'framed', w: 2.6 },
 ];
+// The end facing Block E, from the same photo: two bays side by side and a dark recess.
+const WEST_SIDE: Segment[] = [
+  { kind: 'framed', w: 3.2 },
+  { kind: 'slit', w: 1.8 },
+  { kind: 'bay', w: 6 },
+  { kind: 'bay', w: 6 },
+  { kind: 'framed', w: 3.2 },
+];
+/**
+ * The end facing the club house, from the photo out of its window (27 December) and the brochure's plan.
+ * From the south: a balcony on the open corner, hooded windows, pipes in a brown recess, then three
+ * columns of balconies, each standing further out: flat 05's, and flat 04's two.
+ * Each has its middle and width along the face, north positive, and where its front stands.
+ */
+const EAST_END: { kind: Segment['kind']; from: number; to: number; front: number }[] = [
+  { kind: 'hooded', from: -7.8, to: -4.6, front: 22.3 },
+  { kind: 'pipes', from: -4.6, to: -3.6, front: 21.6 },
+  { kind: 'column', from: -3.6, to: -0.7, front: 23.2 },
+  { kind: 'column', from: -0.7, to: 3.5, front: 24.2 },
+  { kind: 'column', from: 3.5, to: 6.3, front: 25.2 },
+];
+/** The corner balcony: from the kitchen's wall to the end, and how far it stands back from the south side. */
+const CORNER = { from: 20.6, to: 22.3, back: -7.8, front: -9.3 };
 
 /** Balcony floors that share one dark-edged frame. The floors in between stand alone. */
 const FRAMED_FLOORS = [[1, 2], [4, 9], [11, 12]];
+
+// The north front steps back after the lobby porch, towards the club house. From the photos.
+export const STEP_X = 15.5;
+export const STEP_BACK = 4.2;
+const NORTH_WEST = LONG_SIDE.slice(0, 10);
+const NORTH_EAST: Segment[] = [{ kind: 'framed', w: 2.3 }, { kind: 'narrow', w: 2 }, { kind: 'slit', w: 0.9 }, { kind: 'bay', w: 4.4 }];
 
 export function buildBuilding(floors: number, name: string) {
   const group = new Group();
@@ -156,8 +190,8 @@ export function buildBuilding(floors: number, name: string) {
    * Draws one face of the building. `turn` counts quarter turns from the front, `u` runs
    * along the face (rightwards) and `out` is measured outwards from the wall behind it.
    */
-  function face(turn: number, segments: Segment[], span: number) {
-    const wall = (turn % 2 ? WIDTH : DEPTH) / 2 - PLATE;
+  function face(turn: number, segments: Segment[], span: number, centre = 0, inset = 0) {
+    const wall = (turn % 2 ? WIDTH : DEPTH) / 2 - PLATE - inset;
     const sideways = turn % 2 === 1;
     const at = (u: number, out: number): [number, number] => {
       const b = wall + out;
@@ -278,52 +312,134 @@ export function buildBuilding(floors: number, name: string) {
       for (let i = 0; i < 5; i++) put(u, top + 0.72, -2.6 + i * 0.9, w + 1.2, 0.1, 0.2, BROWN);
     }
 
+    /** Balconies in a plain cream column, a moulded ledge over the lower two floors and a brown cap. */
+    function column(u: number, w: number) {
+      put(u, middle + 0.4, -1.5, w, height + 0.8, 3, CREAM);
+      balconies(u, w, BAY_OUT, w * 0.15);
+      put(u, top + 0.4, BAY_OUT / 2, w, 0.8, BAY_OUT, CREAM);
+      put(u, top + 0.9, BAY_OUT / 2 - 1.4, w + 0.24, 0.24, BAY_OUT + 3.1, BROWN);
+      put(u, top + 1.06, BAY_OUT / 2 - 1.4, w + 0.5, 0.1, BAY_OUT + 3.4, DEEP_BROWN);
+      put(u, STILT_H + 0.03, BAY_OUT / 2 + 0.16, w + 0.04, 0.16, BAY_OUT + 0.2, BROWN);
+      const ledge = STILT_H + 2 * FLOOR_H - 0.12;
+      for (const side of [-1, 1]) put(u + side * w * 0.425, STILT_H + FLOOR_H, BAY_OUT + 0.1, w * 0.15, FLOOR_H * 2, 0.22, CREAM);
+      put(u, STILT_H + 0.3, BAY_OUT + 0.1, w * 0.7, 0.6, 0.22, CREAM);
+      put(u, ledge, BAY_OUT / 2 + 0.2, w + 0.1, 0.16, BAY_OUT + 0.4, BROWN);
+      put(u, ledge - 0.14, BAY_OUT / 2 + 0.12, w + 0.05, 0.12, BAY_OUT + 0.3, BROWN);
+    }
+
+    /** A brown recess with drainpipes from the roof to the parking level. */
+    function pipes(u: number, w: number) {
+      put(u, middle + 0.4, -0.5, w, height + 0.8, 1, BROWN);
+      for (const [x, thick] of [[-0.24, 0.13], [0.02, 0.1], [0.26, 0.13]]) put(u + x * w, middle, 0.12, thick, height, thick, 0xa08458);
+    }
+
+    /** Balconies on the building's open corner: rails on both open sides and no pillar, as in the photo from below. */
+    function cornerBalconies(u: number, w: number) {
+      const deep = CORNER.back - CORNER.front;
+      const end = u + w / 2;
+      for (let floor = 1; floor <= floors; floor++) {
+        const base = STILT_H + (floor - 1) * FLOOR_H;
+        const deck = base + 0.82;
+        put(u, base + 0.35, deep / 2, w, 0.95, deep, CREAM);
+        const tall = FLOOR_H - 0.94;
+        pane(floor, u + 0.05, deck + tall / 2 - 0.12, 0.06, 0.95, tall - 0.24, true, roomLight(0.24));
+        put(u + 0.05, deck + tall / 2 - 0.12, 0.13, 0.06, tall - 0.24, 0.05, 0xb9b4a8);
+        for (const up of [0.88, 0.1]) {
+          put(u, deck + up, deep - 0.1, w, 0.06, 0.06, RAIL);
+          put(end - 0.1, deck + up, deep / 2, 0.06, 0.06, deep, RAIL);
+        }
+        for (let i = 1; i < 7; i++) put(u - w / 2 + (i * w) / 7, deck + 0.48, deep - 0.1, 0.035, 0.8, 0.035, RAIL);
+        for (let i = 1; i < 6; i++) put(end - 0.1, deck + 0.48, (i * deep) / 6, 0.035, 0.8, 0.035, RAIL);
+      }
+      put(u, top + 0.36, deep / 2, w, 1.0, deep, CREAM);
+      put(u, top + 0.92, deep / 2, w + 0.2, 0.14, deep + 0.2, BROWN);
+    }
+
     const total = segments.reduce((sum, s) => sum + s.w, 0);
-    let right = span / 2;
-    segments.forEach(({ kind, w: share }, i) => {
+    let right = centre + span / 2;
+    segments.forEach(({ kind, w: share }) => {
       const w = (share / total) * span;
       const u = right - w / 2;
       right -= w;
       if (kind === 'bay') bay(u, w);
       else if (kind === 'shaft') shaft(u, w);
+      else if (kind === 'column') column(u, w);
+      else if (kind === 'pipes') pipes(u, w);
+      else if (kind === 'corner') cornerBalconies(u, w);
       else if (kind === 'narrow') {
         put(u, middle + 0.5, -1.5, w, height + 1, 3, CREAM);
         balconies(u, w, WALL_OUT, w * 0.16);
+        put(u, top + 1.05, WALL_OUT / 2, w + 0.05, 0.14, WALL_OUT + 0.3, BROWN);
       } else if (kind === 'slit') {
+        put(u, top + 1.05, -0.6, w + 0.05, 0.14, 0.7, BROWN);
         put(u, middle + 0.5, -1.9, w, height + 1, 2.4, CREAM);
         for (let floor = 1; floor <= floors; floor++) {
           pane(floor, u, STILT_H + (floor - 0.4) * FLOOR_H, -0.66, 0.5, 0.7, true, roomLight(0.35));
         }
       } else {
         windows(u, w, kind);
-        // Rooftop floodlights stand over these wall strips and wash down them.
-        if (kind === 'plain' || (kind === 'framed' && i === 0)) {
-          const [x, z] = at(u, WALL_OUT + 0.5);
-          lamps.push(new Vector3(x, top + 0.75, z));
-        }
+      }
+      // A rooftop floodlight over every wall strip between the crowns, so no section stays dark.
+      if (!['bay', 'shaft', 'narrow', 'pipes', 'corner'].includes(kind)) {
+        const [x, z] = at(u, (kind === 'column' ? BAY_OUT : WALL_OUT) + 0.5);
+        lamps.push(new Vector3(x, top + 0.75, z));
       }
     });
-    return { at, put, corner: span / 2 - ((segments[0].w / total) * span) / 2 };
+    return { at, put, corner: centre + span / 2 - ((segments[0].w / total) * span) / 2 };
   }
 
   // The body stands behind the facade, far enough back to leave the shafts open.
-  box(walls, 0, middle, 0, WIDTH - PLATE * 2, height, DEPTH - PLATE * 2 - 5.6, 0x8d8a86);
-  const front = face(0, LONG_SIDE, WIDTH - 1.06);
-  face(2, LONG_SIDE, WIDTH - 1.06);
-  face(1, SHORT_SIDE, DEPTH - PLATE * 2);
-  face(3, SHORT_SIDE, DEPTH - PLATE * 2);
+  const west = WIDTH / 2 - PLATE;
+  const back = DEPTH / 2 - PLATE - 2.8;
+  box(walls, (STEP_X - west) / 2, middle, 0, STEP_X + west, height, back * 2, 0x8d8a86);
+  const inner = 21.2; // Behind the club house end's fronts.
+  box(walls, (STEP_X + inner) / 2, middle, STEP_BACK / 2, inner - STEP_X, height, back * 2 - STEP_BACK, 0x8d8a86);
+  const end = (WIDTH - 1.06) / 2;
+  const front = face(0, SOUTH_SIDE, end + CORNER.from, (CORNER.from - end) / 2);
+  face(0, [{ kind: 'corner', w: 1 }], CORNER.to - CORNER.from, (CORNER.from + CORNER.to) / 2, DEPTH / 2 - PLATE + CORNER.back);
+  face(2, NORTH_WEST, end + STEP_X, (end - STEP_X) / 2);
+  face(2, NORTH_EAST, end - STEP_X, -(end + STEP_X) / 2, STEP_BACK);
+  // Balconies in the side of the step look towards the club house.
+  face(1, [{ kind: 'narrow', w: 1 }], STEP_BACK, DEPTH / 2 - PLATE - STEP_BACK / 2, west - STEP_X);
+  for (const { kind, from, to, front } of EAST_END) {
+    const out = kind === 'column' ? BAY_OUT : kind === 'pipes' ? 0 : WALL_OUT;
+    face(1, [{ kind, w: 1 }], to - from, (from + to) / 2, west + out - front);
+  }
+  // Where the columns step out: a brown strip beside the first, a dark groove beside the second (video of 27 December).
+  box(walls, 23.05, middle + 0.3, 0.72, 1.4, height + 0.6, 0.72, BROWN);
+  box(walls, 24.2, middle + 0.3, -3.44, 0.14, height + 0.6, 0.12, DEEP_BROWN);
+  // A shelf over the barred window under the pipes.
+  box(walls, 22.2, STILT_H - 0.05, 4.4, 1.5, 0.14, 1.7, BROWN);
+  face(3, WEST_SIDE, DEPTH - PLATE * 2);
 
-  // Parking level, open at the sides and lit white from inside.
-  box(walls, 0, STILT_H - 0.2, 0, WIDTH - 1, 0.4, DEPTH - 1, BROWN);
-  box(glow, 0, STILT_H / 2, 0, WIDTH * 0.84, STILT_H - 0.5, DEPTH * 0.62, 0xb9c9d3);
-  box(walls, 0, 0.42, 0, WIDTH - 0.6, 0.3, DEPTH - 0.6, 0xc3cbd0);
-  for (let i = 0; i <= 8; i++) {
-    const x = (i / 8 - 0.5) * (WIDTH - 2.4);
+  // Parking level, open at the sides. render/parking.py fills it in.
+  // Thin over the lobby, whose ceiling panels are sunk into it, with a deeper brown edge outside.
+  // Over the parking level it also follows the corner balcony and the hooded windows at the club house end.
+  const over = (x1: number, x2: number, south: number, north: number) => box(walls, (x1 + x2) / 2, STILT_H - 0.09, (south + north) / 2, x2 - x1, 0.18, south - north, BROWN);
+  over(0.5 - WIDTH / 2, STEP_X, DEPTH / 2 - 0.5, 0.5 - DEPTH / 2);
+  over(STEP_X, CORNER.from, DEPTH / 2 - 0.5, STEP_BACK + 0.5 - DEPTH / 2);
+  over(CORNER.from, CORNER.to - 0.1, -CORNER.back, STEP_BACK + 0.5 - DEPTH / 2);
+  over(CORNER.to - 0.1, WIDTH / 2 - 0.5, 3.6, STEP_BACK + 0.5 - DEPTH / 2);
+  const rim = DEPTH / 2 - 0.65;
+  box(walls, (CORNER.from + 0.5 - WIDTH / 2) / 2, STILT_H - 0.2, rim, CORNER.from + WIDTH / 2 - 0.5, 0.4, 0.3, BROWN);
+  box(walls, (STEP_X - WIDTH / 2 + 0.5) / 2, STILT_H - 0.2, -rim, STEP_X + WIDTH / 2 - 0.5, 0.4, 0.3, BROWN);
+  box(walls, (STEP_X + WIDTH / 2 - 0.5) / 2, STILT_H - 0.2, STEP_BACK - rim, WIDTH / 2 - 0.5 - STEP_X, 0.4, 0.3, BROWN);
+  box(walls, STEP_X - 0.15, STILT_H - 0.2, STEP_BACK / 2 - rim, 0.3, 0.4, STEP_BACK - 0.3, BROWN);
+  box(walls, 0.65 - WIDTH / 2, STILT_H - 0.2, 0, 0.3, 0.4, DEPTH - 1.6, BROWN);
+  box(walls, WIDTH / 2 - 0.65, STILT_H - 0.2, (3.6 + STEP_BACK - rim) / 2, 0.3, 0.4, 3.6 - STEP_BACK + rim, BROWN);
+  // The floor stops at the closed room's walls there; the same lines are in groundfloor.py.
+  for (const [x1, x2, south] of [[0.3 - WIDTH / 2, STEP_X, DEPTH / 2 - 0.3], [STEP_X, 18.3, DEPTH / 2 - 0.3], [18.3, 20.7, 9.92], [20.7, 22, 8.02], [22, WIDTH / 2 - 0.3, 3.7]]) {
+    const north = (x1 < STEP_X ? 0 : STEP_BACK) + 0.3 - DEPTH / 2;
+    box(walls, (x1 + x2) / 2, 0.42, (south + north) / 2, x2 - x1, 0.3, south - north, 0xc3cbd0);
+  }
+  // Columns stand beside the three driveways, never in them; the same list is in groundfloor.py.
+  for (const x of [-23, -19.7, -13.8, -9.5, -5.3, 0.65, 4.9, 9.2, 15.1]) {
     for (const z of [-DEPTH / 2 + 1.3, DEPTH / 2 - 1.3]) box(walls, x, STILT_H / 2, z, 0.75, STILT_H, 0.75, CREAM);
   }
   const plants: Vector3[] = [];
-  for (const x of [-19, -12.5, -6, 5.5, 20]) {
+  for (const x of [-21.6, -11.6, -7.4, 2.8, 7.1, 17.2, 21.5]) {
     for (const z of [-DEPTH / 2 - 0.7, DEPTH / 2 + 0.7]) {
+      if (x > 16) continue; // The basement ramp's wall is on one side, the step in the front on the other.
       box(walls, x, 0.7, z, 4, 0.7, 1.2, 0x6d6a68);
       for (let i = -2; i <= 2; i++) plants.push(new Vector3(x + i * 0.75, 1.3, z));
     }
@@ -367,7 +483,7 @@ export function buildBuilding(floors: number, name: string) {
     instanced(glow, new MeshBasicMaterial({ toneMapped: false })),
     glass, roof, hedge, label, floodlights,
   );
-  return { group, glass, panes, top, signX: front.corner };
+  return { group, glass, panes, top, signX: end - 1.18 };
 }
 
 export function drawTexture(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void) {
@@ -388,7 +504,7 @@ function buildRoof(top: number, walls: Box[], glow: Box[]) {
   const put = (x: number, y: number, z: number, w: number, h: number, d: number, color: number, list = walls) =>
     list.push({ position: new Vector3(x, top + y, z), size: new Vector3(w, h, d), color: new Color(color) });
 
-  const floor = (from: number, to: number, base: string, line: string, inset = 0) => {
+  const floor = (from: number, to: number, base: string, line: string, inset = 0, short = 0, trim = 0) => {
     const map = drawTexture(64, 64, (ctx) => {
       ctx.fillStyle = line;
       ctx.fillRect(0, 0, 64, 64);
@@ -397,19 +513,25 @@ function buildRoof(top: number, walls: Box[], glow: Box[]) {
     });
     map.wrapS = map.wrapT = RepeatWrapping;
     const w = to - from;
-    const d = DEPTH - 1.6;
+    const d = DEPTH - 1.6 - short - trim;
     map.repeat.set(Math.round(w / 1.1), Math.round(d / 1.1));
     const mesh = new Mesh(new PlaneGeometry(w, d), new MeshLambertMaterial({ map }));
     mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set((from + to) / 2, top + 0.06 + inset, 0);
+    mesh.position.set((from + to) / 2, top + 0.06 + inset, (short - trim) / 2);
     group.add(mesh);
   };
   floor(-22.8, 0.5, '#8d939c', '#666c76');
-  floor(0.5, 22.8, '#c39d7c', '#8a6a52');
+  floor(0.5, STEP_X, '#c39d7c', '#8a6a52');
+  floor(STEP_X, CORNER.from, '#c39d7c', '#8a6a52', 0, STEP_BACK);
+  floor(CORNER.from, CORNER.to - 0.1, '#c39d7c', '#8a6a52', 0, STEP_BACK, 1.4);
 
   // Low walls close the roof edge between the crowns.
-  for (const z of [-10.1, 10.1]) put(0, 0.45, z, WIDTH - 2, 0.9, 0.3, CREAM);
-  for (const x of [-23, 23]) put(x, 0.45, 0, 0.3, 0.9, DEPTH - 2, CREAM);
+  put((CORNER.from - 23) / 2, 0.45, 10.1, CORNER.from + 23, 0.9, 0.3, CREAM);
+  put((STEP_X - 23) / 2, 0.45, -10.1, STEP_X + 23, 0.9, 0.3, CREAM);
+  put((STEP_X + 22.1) / 2, 0.45, STEP_BACK - 10.1, 22.1 - STEP_X, 0.9, 0.3, CREAM);
+  put(-23, 0.45, 0, 0.3, 0.9, DEPTH - 2, CREAM);
+  put(STEP_X - 0.15, 0.45, STEP_BACK / 2 - 10.1, 0.3, 0.9, STEP_BACK, CREAM);
+  put(22.1, 0.45, 1.6, 0.3, 0.9, 15, CREAM);
 
   const lawnMap = drawTexture(128, 256, (ctx) => {
     ctx.fillStyle = '#3c6b1c';
@@ -473,8 +595,10 @@ function buildRoof(top: number, walls: Box[], glow: Box[]) {
   };
   room(1.6, 5.4, 2.4, 4, 2.7, 1);
   room(1.6, -1.6, 2.4, 3.6, 3.1, 1);
-  room(11, -4.2, 8.4, 4.2, 3.2, 3);
-  room(18.2, -8.2, 5, 2.6, 2.8, 2);
+  // The long room behind the middle crowns, taller than they are, with a mast.
+  room(9, -5, 11.6, 5, 4.4, 3);
+  put(12.5, 7, -5, 0.09, 5, 0.09, 0x8d8a86);
+  room(18.6, -3.9, 5, 2.6, 2.8, 2);
   // Lift room, visible above the parapet in the photos.
   room(-11.4, 0, 3.4, 5.4, 4, 1);
 
@@ -486,7 +610,6 @@ function buildRoof(top: number, walls: Box[], glow: Box[]) {
     }
   };
   border(6.8, 6.2, 5, 5.2);
-  border(4.9, -7, 4, 3.4);
   border(17.2, 4.6, 5.4, 7.6);
 
   const bushes = new InstancedMesh(
