@@ -1,21 +1,25 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { HOURS, toneAt, type Hour } from '../lib/day';
-  import { distance, groundUrl, headingTo, stopOf, stops, TIMES, timeNow, waysFrom, type Spot } from '../lib/ground';
+  import { blendAt, HOURS, toneAt } from '../lib/day';
+  import { Daylight } from '../lib/daylight.svelte';
+  import { distance, groundUrl, headingTo, stopOf, stops, waysFrom, type Spot } from '../lib/ground';
   import { createRooms, type Rooms, type View } from '../lib/rooms';
   import project from '../lib/project.json';
   import flat from '../lib/flat-1105.json';
   import GroundMap from './GroundMap.svelte';
+  import TimeBar from './TimeBar.svelte';
 
   /** Where the walk ends: the lifts go up to the flat you can step into. */
   const LIFTS = stops[stops.length - 1].id;
   const UP: Spot = [18.2, 5];
   const flatPath = `/flat/${flat.id}/`;
+  const LIGHT = 'That time of day';
 
   /** Where you stand; the address says the same, so Back works. */
   let current = $state(stops[0].id);
-  let hour = $state<Hour>('forenoon');
+  const day = new Daylight();
+  let started = $state(false);
   let opening = $state<string | null>(null);
   let missing = $state<string | null>(null);
   let ready = $state(false);
@@ -30,7 +34,6 @@
   const stop = $derived(stopOf(current)!);
   const place = $derived(stops.indexOf(stop));
   const next = $derived(stops[place + 1]);
-  const picture = (id: string) => `${hour}/${id}`;
   const path = (id: string) => (id === stops[0].id ? '/tour/' : `/tour/#${id}`);
   const readUrl = () => stopOf(location.hash.slice(1))?.id ?? stops[0].id;
 
@@ -60,7 +63,7 @@
     const [from, goal] = [stop, stopOf(to)!];
     opening = to;
     const near = ready && waysFrom(from.id).includes(to);
-    const ok = await walk!.enter(picture(to), headingTo(goal.at, goal.look), near ? headingTo(from.at, goal.at) : undefined);
+    const ok = await walk!.enter(to, headingTo(goal.at, goal.look), near ? headingTo(from.at, goal.at) : undefined);
     if (opening !== to) return; // Someone chose another place meanwhile.
     opening = null;
     if (!ok) return void (missing = goal.name);
@@ -68,7 +71,7 @@
     if (!ready) walk!.show(true);
     ready = true;
     if (near) walk!.face(headingTo(goal.at, goal.look));
-    walk!.prepare(waysFrom(to).map(picture));
+    walk!.prepare(waysFrom(to));
   }
 
   function go(to: string) {
@@ -85,20 +88,13 @@
     go(to);
   }
 
-  /** The same spot at another time of day, facing the same way. */
-  async function light(to: Hour) {
-    if (to === hour || !ready) return;
-    const before = hour;
-    hour = to;
-    missing = null;
-    const at = opening ?? current;
-    const ok = await walk!.swap(picture(at));
-    if (hour !== to) return;
-    if (!ok && at === (opening ?? current)) {
-      hour = before;
-      missing = 'That time of day';
-    } else if (ok) walk!.prepare(waysFrom(current).map(picture));
-  }
+  // The sun moves with the bar, or with the clock.
+  $effect(() => {
+    if (!started) return;
+    void walk!.light(blendAt(day.moment)).then((ok) => (missing = ok ? (missing === LIGHT ? null : missing) : LIGHT));
+    const settled = setTimeout(() => ready && walk!.prepare(waysFrom(current)), 600);
+    return () => clearTimeout(settled);
+  });
 
   function turn(way: 1 | -1) {
     moved = true;
@@ -106,7 +102,7 @@
   }
 
   function keys(event: KeyboardEvent) {
-    if (event.altKey || event.ctrlKey || event.metaKey || (event.target as HTMLElement).closest?.('fieldset')) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || (event.target as HTMLElement).closest?.('input')) return;
     if (event.key === 'ArrowLeft') turn(-1);
     else if (event.key === 'ArrowRight') turn(1);
     else if (event.key === 'ArrowUp' && next && !(event.target as HTMLElement).closest?.('nav')) go(next.id);
@@ -114,7 +110,7 @@
   }
 
   onMount(() => {
-    hour = timeNow();
+    const stopClock = day.start();
     try {
       walk = createRooms({
         canvas,
@@ -126,12 +122,15 @@
     } catch (error) {
       console.error('Walk unavailable', error);
       missing = 'This walk';
-      return;
+      return stopClock;
     }
+    started = true;
+    void walk.light(blendAt(day.moment));
     void arrive(readUrl());
     const back = () => void arrive(readUrl());
     addEventListener('popstate', back);
     return () => {
+      stopClock();
       removeEventListener('popstate', back);
       walk?.destroy();
     };
@@ -148,7 +147,7 @@
 
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="stage" onpointerdown={() => ((moved = true), (listed = false))} bind:clientWidth={stageWidth} bind:clientHeight={stageHeight}>
-    <canvas bind:this={canvas} class:ready style:filter={toneAt(HOURS.indexOf(hour))} aria-hidden="true"></canvas>
+    <canvas bind:this={canvas} class:ready style:filter={toneAt(day.moment)} aria-hidden="true"></canvas>
 
     <!-- The same places are links in the menu, for keyboards and screen readers. -->
     {#if ready}
@@ -183,12 +182,7 @@
     <a class="on" href={next ? path(next.id) : flatPath} onclick={(e) => next && follow(e, next.id)}>
       <span>{next ? `Next: ${next.name}` : `Up to Flat ${flat.id}`}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
     </a>
-    <fieldset class="times">
-      <legend>Time of day</legend>
-      {#each TIMES as { hour: at, name } (at)}
-        <label><input type="radio" name="time" value={at} checked={hour === at} onchange={() => void light(at)} /><span>{name}</span></label>
-      {/each}
-    </fieldset>
+    <TimeBar {day} hidden={!started} onready={() => walk?.prepare([current], HOURS)} />
     <nav id="stops" class:listed aria-label="Places on the walk">
       {#each stops as { id, name }, i (id)}
         <a href={path(id)} class:busy={opening === id} aria-current={current === id ? 'true' : undefined} onclick={(e) => follow(e, id)}><span>{name}</span><small>{i + 1}</small></a>
@@ -474,7 +468,7 @@
     color: inherit;
   }
 
-  /* The way on, and the time of day. */
+  /* The way on. */
   .on {
     grid-column: 1 / -1;
     display: flex;
@@ -502,51 +496,8 @@
   .name.door:not(.up) {
     color: #231d17;
   }
-  .times {
+  .menus > :global(.sun) {
     grid-column: 1 / -1;
-    display: flex;
-    gap: 0.25rem;
-    margin: 0;
-    padding: 0.25rem;
-    border: 0;
-    border-radius: 0.8rem;
-    background: var(--raised);
-  }
-  legend {
-    float: left;
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .times label {
-    position: relative;
-    flex: 1;
-    display: grid;
-    place-items: center;
-    min-height: 2.75rem;
-    padding: 0 0.7rem;
-    border-radius: 0.6rem;
-    font-weight: 500;
-    cursor: pointer;
-  }
-  .times label:hover {
-    background: var(--glass-hot);
-  }
-  .times label:has(:checked) {
-    background: var(--gold);
-    color: var(--on-lamp);
-  }
-  .times label:has(:focus-visible) {
-    outline: 2px solid var(--ink);
-    outline-offset: 2px;
-  }
-  .times input {
-    position: absolute;
-    inset: 0;
-    opacity: 0;
-    cursor: pointer;
   }
 
   /* Wide screens, and phones held sideways: menus float in the corners. */
@@ -579,7 +530,7 @@
       z-index: 2;
     }
     .on,
-    .times {
+    .menus > :global(.sun) {
       position: absolute;
       z-index: 2;
       bottom: var(--edge);
@@ -593,18 +544,10 @@
       font-size: 1.0625rem;
       translate: -50% calc(-3.9rem);
     }
-    .times {
+    .menus > :global(.sun) {
       left: 50%;
-      background: var(--glass);
-      -webkit-backdrop-filter: var(--frost);
-      backdrop-filter: var(--frost);
-      box-shadow: var(--rim);
-      border-radius: 1rem;
+      width: 27rem;
       translate: -50% 0;
-    }
-    .times label {
-      min-width: 4.75rem;
-      min-height: 2.5rem;
     }
     .title {
       top: calc(var(--edge) + 3.6rem);
@@ -721,9 +664,10 @@
       top: calc(var(--edge) + 1.9rem);
     }
     .on {
-      translate: -62% calc(-3.6rem);
+      translate: -62% calc(-3.9rem);
     }
-    .times {
+    .menus > :global(.sun) {
+      width: 22rem;
       translate: -62% 0;
     }
     h1 {

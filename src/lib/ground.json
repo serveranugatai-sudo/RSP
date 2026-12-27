@@ -5,7 +5,7 @@
     { "id": "temple", "name": "Temple court", "about": "The temple stands in the garden between Blocks C and E.", "at": [-50.3, 36.6], "eye": 1.9, "look": [-43.9, 32.3] },
     { "id": "ramp-side", "name": "Block C side", "about": "Past the basement ramp, towards Block F.", "at": [-54.9, 24.0], "eye": 1.9, "look": [-41.8, 13.2] },
     { "id": "to-block-f", "name": "Way to Block F", "about": "Block E behind you, Block F ahead.", "at": [-41.8, 13.2], "eye": 1.9, "look": [-24, 9] },
-    { "id": "north-lane", "name": "North lane", "about": "Block F on the right, the Club house at the end.", "at": [-10.1, 11.9], "eye": 1.9, "look": [13, 8] },
+    { "id": "north-lane", "name": "North lane", "about": "Block F on the right, the Club house at the end.", "at": [-10.1, 12.2], "eye": 1.9, "look": [13, 8] },
     { "id": "porch", "name": "Block F porch", "about": "The marble porch and the lobby's glass front.", "at": [13.3, 9.6], "eye": 2.05, "look": [13, 4] },
     { "id": "lobby", "name": "Block F lobby", "about": "The guard's desk, with the lifts further in.", "at": [10.6, 2.9], "eye": 2.2, "look": [20, 3] },
     { "id": "lifts", "name": "Lifts", "about": "Two lifts up to the flats.", "at": [17.8, 2.5], "eye": 2.2, "look": [18, 5] }

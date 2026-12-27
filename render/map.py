@@ -54,7 +54,7 @@ OUT = {n: [g(*p) for p in points] for n, points in {  # Pixels on the old plan, 
     "C": ((445, 122), (595, 70), (608, 135), (528, 160), (538, 255), (495, 270)), "D": ((722, 210), (845, 178), (860, 235), (745, 270)),
     "E": ((628, 165), (690, 160), (705, 295), (580, 320), (575, 262), (640, 250))}.items()}
 SITE = [(-105.9, -54.6), (-85, 9.5), (-88.1, 21.7), (-86, 40), (-81.5, 56.0), (-79.5, 62.5), (-71.6, 64.6), (-69.9, 58.6), *(g(*p) for p in ((632, 47), (653, 135), (707, 124), (724, 203))),
-        (-26.4, 79.9), (-6.4, 73.0), (-6.4, 69.8), (-9.2, 50.4), (-16.1, 25.0), (-4.3, 18.3), (-3.5, lane.edge(-3.5)), (30, lane.edge(30)), (30.6, 14.8), (35.3, 12.5), (36, 6), (36.6, -1.5), (34.9, -8.5), (32.4, -17.6),
+        (-26.4, 79.9), (-6.4, 73.0), (-6.4, 69.8), (-9.2, 50.4), (-16.1, 25.0), (-9.8, 21.4), (-9.3, lane.edge(-9.3)), (30, lane.edge(30)), (30.6, 14.8), (35.3, 12.5), (36, 6), (36.6, -1.5), (34.9, -8.5), (32.4, -17.6),
         (-32.2, -17.6), (-32.0, -0.6), (-43.4, 9.2), (-51.4, 3.8), (-56.4, -12.2), (-61.4, -31.6), (-81.5, -72.5), (-92, -68)]
 GATES = {"1": (-108.4, -73.0), "2": (-87.5, 14.7), "3": (-78.9, 59.8)}
 
@@ -200,7 +200,7 @@ def base(s, detail=False):
         if not detail or max(abs(v) for p in line for v in p) < 35:
             s.line(line, "breaker")
             s.line(line, "breaker gold")
-    trees = [(-2.6 + i * 2.9, lane.edge(-2.6 + i * 2.9) + 0.9) for i in range(12)] + [(-5.5 + i * 3.0, -18.2) for i in range(12)]
+    trees = [(-2.6 + i * 2.9, lane.edge(-2.6 + i * 2.9) + 0.9) for i in range(-2, 12)] + [(-5.5 + i * 3.0, -18.2) for i in range(12)]
     if not detail:
         trees += [(-12.5 + i * 0.8, 28 + i * 3.6) for i in range(6)] + [(-1 + i * 5, 22 + (i % 2) * 4) for i in range(7)] + [(1 + i * 5, 32 + (i % 2) * 3) for i in range(6)] + [(39 + i * 5, 14.5 + (i % 2) * 2) for i in range(5)]
     for p in trees:
@@ -340,7 +340,7 @@ s.size("Block F, end facing Block E", f(-24, -11), f(-24, 11), "map", 30)
 s.size("Block F, end facing the Club house", f(24, BACK), f(24, -11), "photo", -34, t=0.62)
 s.size("Block F, side facing the south drive", f(-24, -11), f(24, -11), "map", -30, t=0.4)
 s.size("Lobby, length", f(x1 := groundfloor.LOBBY[0], 0.6), f(groundfloor.LOBBY[1], 0.6), "photo", -14, t=0.75)
-s.size("North lane with parking, from Block F to the planting", f(-2, 11), (f(-2, 11)[0], lane.edge(f(-2, 11)[0])), "told", 0)
+s.size("North lane with parking, from the foot of the ramp to the planting", f(-2, lane.RAMP_FOOT), (f(-2, 11)[0], lane.edge(f(-2, 11)[0])), "told", 0)
 s.size("The same, where the front steps back", f(20.5, BACK), (f(20.5, BACK)[0], lane.edge(f(20.5, BACK)[0])), "photo", 0)
 s.size("Red brick parking, length", (lane.FIRST, lane.edge(lane.FIRST)), (lane.LAST, lane.edge(lane.LAST)), "photo", 46)
 s.size("Red brick parking, depth", (lane.LAST, lane.edge(lane.LAST)), (lane.LAST, lane.edge(lane.LAST) - lane.DEEP), "photo", 24)
@@ -358,6 +358,7 @@ s.size("Play area, length", PLAY[3], PLAY[2], "photo", -26)
 s.size("Play area, width", PLAY[0], PLAY[3], "photo", -22)
 s.size("Water plant, length", PLANT[0], PLANT[1], "photo", -26)
 s.size("Yellow cover, width", f(23.65, groundfloor.FOURTH[0]), f(23.65, groundfloor.FOURTH[1]), "photo", -34)
+s.size("North lane, clear between the ramp and the parked cars", f(7, lane.RAMP_FOOT), (f(7, 11)[0], lane.edge(f(7, 11)[0]) - lane.CAR), "told", 0)
 s.north(2110, 90, 20)
 s.ruler(900, 1180, 20)
 half = 14

@@ -227,8 +227,9 @@ def lit_room(name, strength, folds):
     return n
 
 
-def paving():
-    n = Nodes("paving")
+def paving(name="paving", tint=None):
+    """Small grey setts with red slabs scattered among them, or all in one tint."""
+    n = Nodes(name)
     brick = n.add("ShaderNodeTexBrick", Scale=1.0, Mortar_Size=0.012, Brick_Width=0.24, Row_Height=0.16)
     brick.offset = 0
     brick.inputs["Color1"].default_value = (0.17, 0.175, 0.19, 1)
@@ -243,7 +244,10 @@ def paving():
     mix = n.add("ShaderNodeMix", data_type="RGBA", blend_type="MULTIPLY")
     mix.inputs[0].default_value = 0.8
     n.link(brick.outputs["Color"], mix.inputs[6])
-    n.link(patches, mix.inputs[7])
+    if tint:
+        mix.inputs[7].default_value = (*tint, 1)
+    else:
+        n.link(patches, mix.inputs[7])
     n.link(mix.outputs[2], n.bsdf.inputs["Base Color"])
     damp = n.ramp(n.noise(0.18, 6), [(0.35, (0.28,) * 3), (0.65, (0.75,) * 3)])
     n.link(damp, n.bsdf.inputs["Roughness"])
@@ -525,7 +529,9 @@ CAR_PLATE = plain("car plate", "e4e4dc", 0.5).mat
 
 
 def car_mesh(name, hex_color):
-    return smooth_mesh(name, vehicles.car(vehicle_materials(name, hex_color), tall=int(hex_color, 16) % 3 == 0))
+    mesh = smooth_mesh(name, vehicles.car(vehicle_materials(name, hex_color), tall=int(hex_color, 16) % 3 == 0))
+    mesh.transform(Matrix.Diagonal((lane.SWIFT / 4.11, 1, 1, 1)))  # As long as a Swift.
+    return mesh
 
 
 bike_shapes = {}
@@ -1059,7 +1065,7 @@ for item in data["objects"]:
 
 # Street lamps along the drive.
 post_material = plain("lamp post", "2a2c30", 0.4, 0.7).mat
-for x, z in ((-24, 16.4), (-8, 16.8), (7, 17.0), (24, 16.8), (33.6, 8), (31.0, -14.0), (-33, 4), (-16, -20), (0.3, -17.0), (16.2, -15.4)):
+for x, z in ((-24, 16.4), (-8, 16.8), (7, 17.0), (24, 16.8), (33.6, 8), (31.0, -14.0), (-33, 4), (-12.7, -22.0), (1.75, -20.3), (16.7, -16.6)):
     boxes("lamp post", [{"m": [0.12, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0.12, 0, x, 2.8, z, 1], "c": "ffffff"}], post_material)
     boxes("lamp head", [{"m": [0.5, 0, 0, 0, 0, 0.14, 0, 0, 0, 0, 0.3, 0, x, 5.35, z, 1], "c": "ffffff"}], emitter("lamp head", (1, 0.8, 0.52), 25).mat)
     lamp("POINT", place(x, 5.0, z), 900, (1, 0.74, 0.44), shadow_soft_size=0.2)
@@ -1119,14 +1125,15 @@ for obj in list(scene.collection.objects):
     elif obj.name.startswith("car") and abs(x) < WIDTH / 2 and y > 14:
         # Parked in the bays across the drive, nose out.
         x = {-6: 3.6, 2: 6.3, 12: 11.6}[round(x)]
-        obj.location = (x, lane.edge(x) - 2.15, obj.location.z)
+        obj.location = (x, lane.edge(x) - 0.1 - lane.SWIFT / 2, obj.location.z)
         obj.rotation_euler.z = math.radians(-84)
 lane_materials = {
     "ledge": plaster("bay edge", "dcc6a4", 0.12).mat,
     "iron": plain("lane iron", "17171a", 0.5).mat,
     "yellow": plain("bump yellow", "d9a520", 0.6).mat,
     "paving": SITE_MATERIALS["ffffff"],
-    "terracotta": tiles("bay tiles", "a8674c").mat,
+    "grey setts": paving("grey setts", (1, 1, 1)).mat,
+    "red setts": paving("red setts", (1.75, 0.80, 0.62)).mat,
     "grass": SITE_MATERIALS["3f6b3c"],
 }
 lane.build(boxes, plant, TREES, BUSHES, lane_materials)

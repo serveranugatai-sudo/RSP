@@ -70,8 +70,8 @@ light = {name: (sky.mean(1) * weight[:, None]).sum(0) / weight.sum() for name, s
 
 
 # From the ground most of a view lies in shade, so its daylight pictures are taken brighter, as by eye.
-ROUND_HOURS = ("forenoon", "sunset", "dusk", "night")
-IN_SHADE = {"night": 0.0, "dawn": 0.2, "dusk": 0.2, "sunrise": 0.5, "sunset": 0.4}
+IN_SHADE = {"night": 0.0, "dawn": 0.2, "dusk": 0.2, "sunrise": 1.0, "sunset": 0.4, "golden": 0.9}
+BY_DAY = ("morning", "forenoon", "noon", "afternoon", "golden")
 
 
 def rays(view, width, height):
@@ -123,14 +123,12 @@ def mix(name):
     height, width = day["sky"].shape[:2]
     at, alpha = rays(view, width, height), np.clip(day["Alpha"], 0, 1)
     for hour, mood in hours.items():
-        if view.get("round") and hour not in ROUND_HOURS:
-            continue
         target = os.path.join(out, hour, name + ".png")
         if os.path.exists(target) and os.path.getmtime(target) > os.path.getmtime(path + ".json"):
             continue
         os.makedirs(os.path.dirname(target), exist_ok=True)
         sky = light[hour] / light["base"] * FILL.get(hour, 1)
-        if view.get("round") and hour not in IN_SHADE:
+        if view.get("round") and hour in BY_DAY:
             sky = sky * 1.9 * (light[hour].mean() / light[hour]) ** 0.6  # The eye gets used to open shade: less blue, less dark.
         picture = day["sky"] * sky.astype("f4")
         if mood["sun"] and any(mood["sun_color"]):

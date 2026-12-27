@@ -17,6 +17,7 @@ FOURTH = (-3.5, 3.3)  # The fourth opening, in the club house end: y from and to
 CLOSED = 18.3  # South of the lobby the ground floor is a closed room from here to the club house end.
 LOBBY = (1.6, 23.3, 0.6, 4.4)  # x from, to; y from, to.
 SOFFIT = 2.84
+RAMP_FOOT = 12.6  # On the lane the slopes end level with the planters' front, as in the video of 8:09.
 STEP, NORTH = 15.5, 6.7  # East of STEP the front steps back, and the ground floor ends at NORTH.
 TRAYS = ((2.2, 7.4, "purple"), (8.0, 10.3, "stripes"), (10.9, 13.2, "stripes"), (13.9, 17.3, "plain"), (18.0, 21.8, "plain"))
 
@@ -42,7 +43,7 @@ def build(boxes, add_mesh, materials, lamp, place, car, bike):
         ends = (-10.65, 10.65) if i < 2 else (-10.65, -4.1)
         floor("driveway", "octagons", x1 + 0.35, x2 - 0.35, *ends, FLOOR + 0.01)
         for side in (-1, 1):
-            edge, foot = side * 10.68, side * 13.5
+            edge, foot = side * 10.68, RAMP_FOOT if side > 0 else -13.5
             corners = [(x1, edge, FLOOR + 0.012), (x2, edge, FLOOR + 0.012), (x2, foot, 0.345), (x1, foot, 0.345)]
             add_mesh("tower slope", corners[:: -side], [(0, 1, 2, 3)], materials["setts"])
             box("slate edge", x1, x2, min(edge, edge + side * 0.3), max(edge, edge + side * 0.3), 0.3, FLOOR + 0.02)

@@ -13,13 +13,19 @@ export interface View {
   reach: number;
   aspect: number;
 }
+/** A moment of the day, for places with a picture for every hour: how much of the second lies over the first. */
+export interface Light {
+  from: string;
+  to: string;
+  share: number;
+}
 export interface Rooms {
   /** Steps into a room; false if its picture cannot be shown or another step came first. */
   enter(id: string, heading: number, through?: number, tilt?: number): Promise<boolean>;
-  /** Melts into another picture of the same spot, such as the same place by night. */
-  swap(id: string): Promise<boolean>;
-  /** Fetches rooms someone may walk into next. */
-  prepare(ids: string[]): void;
+  /** Moves the sun. Pictures then go by hour and place, "night/temple". False if one could not be loaded. */
+  light(at: Light): Promise<boolean>;
+  /** Fetches rooms someone may walk into next, for the light now or for the hours given. */
+  prepare(ids: string[], hours?: readonly string[]): void;
   show(on: boolean): void;
   turnBy(angle: number): void;
   /** Turns gently to a heading, unless the viewer takes over. */
@@ -33,24 +39,26 @@ void main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0; at =
 const FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 at; out vec4 color;
-uniform sampler2D now, next;
+uniform sampler2D now, now2, next, next2; // Each place at two hours.
 uniform vec4 view; // heading, pitch, reach, aspect
-uniform float share, lean, drift;
+uniform float share, lean, drift, later;
 const float PI = 3.14159265359;
-vec3 look(sampler2D room, float reach) {
+vec3 look(sampler2D room, sampler2D room2, float reach) {
   vec3 ray = vec3(at.x * reach * view.w, at.y * reach, 1.0);
   float c = cos(view.y), s = sin(view.y);
   ray = vec3(ray.x, ray.y * c + ray.z * s, ray.z * c - ray.y * s);
   float lon = view.x + atan(ray.x, ray.z);
   float lat = atan(ray.y, length(ray.xz));
-  return texture(room, vec2(0.5 + lon / (2.0 * PI), 0.5 - lat / PI)).rgb;
+  vec2 spot = vec2(0.5 + lon / (2.0 * PI), 0.5 - lat / PI);
+  vec3 a = texture(room, spot).rgb;
+  return later > 0.0 ? mix(a, texture(room2, spot).rgb, later) : a;
 }
 void main() {
-  vec3 a = look(now, view.z * (1.0 - 0.34 * lean));
-  color = vec4(share > 0.0 ? mix(a, look(next, view.z * (1.0 + drift * (1.0 - share))), share) : a, 1);
+  vec3 a = look(now, now2, view.z * (1.0 - 0.34 * lean));
+  color = vec4(share > 0.0 ? mix(a, look(next, next2, view.z * (1.0 + drift * (1.0 - share))), share) : a, 1);
 }`;
-/** Rooms kept on the graphics card: the one on show, the next and the last. */
-const KEPT = 3;
+/** Pictures kept on the graphics card: the ones on show, the next and the last. */
+const KEPT = 5;
 const LIMIT = 1.15; // radians up or down
 const ease = (t: number) => t * t * (3 - 2 * t);
 const near = (angle: number, to: number) => angle + Math.round((to - angle) / (2 * Math.PI)) * 2 * Math.PI;
@@ -62,8 +70,9 @@ export function createRooms(options: { canvas: HTMLCanvasElement; url?(small: bo
   const events = new AbortController();
   const files = new Map<string, Promise<Blob | null>>();
   const textures = new Map<string, WebGLTexture>();
+  const coming = new Map<string, Promise<boolean>>();
   let program: WebGLProgram;
-  let spots: Record<'now' | 'next' | 'view' | 'share' | 'lean' | 'drift', WebGLUniformLocation | null>;
+  let spots: Record<'view' | 'share' | 'lean' | 'drift' | 'later', WebGLUniformLocation | null>;
 
   function setUp() {
     program = gl.createProgram();
@@ -77,17 +86,21 @@ export function createRooms(options: { canvas: HTMLCanvasElement; url?(small: bo
     if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(program) ?? 'Shader');
     gl.useProgram(program);
     const spot = (name: string) => gl.getUniformLocation(program, name);
-    spots = { now: spot('now'), next: spot('next'), view: spot('view'), share: spot('share'), lean: spot('lean'), drift: spot('drift') };
-    gl.uniform1i(spots.now, 0);
-    gl.uniform1i(spots.next, 1);
+    spots = { view: spot('view'), share: spot('share'), lean: spot('lean'), drift: spot('drift'), later: spot('later') };
+    ['now', 'now2', 'next', 'next2'].forEach((name, unit) => gl.uniform1i(spot(name), unit));
   }
   setUp();
 
   let destroyed = false;
   let shown = false;
   let room: string | null = null;
-  let walk: { to: string; from: number; heading: number; pitch: number; tilt: number; still: boolean; start: number; long: number; done(ok: boolean): void } | null = null;
+  let walk: { to: string; from: number; heading: number; pitch: number; tilt: number; start: number; long: number; done(ok: boolean): void } | null = null;
   let trip = 0;
+  /** The light on show, and the one asked for, whose pictures may still be on their way. */
+  let day: Light | null = null;
+  let wanted: Light | null = null;
+  /** The room being fetched for the next step. */
+  let bound: string | null = null;
   let [heading, pitch, zoom] = [0, 0, 1];
   let goal = { heading: 0, pitch: 0, zoom: 1 };
   let gentle = false;
@@ -95,6 +108,9 @@ export function createRooms(options: { canvas: HTMLCanvasElement; url?(small: bo
   let last = 0;
   const fingers = new Map<number, { x: number; y: number }>();
   let pace = { x: 0, y: 0, at: 0 };
+
+  /** The pictures a room needs in a light: one, or two to blend. */
+  const pictures = (id: string, at: Light | null) => (at ? [...(at.share < 1 ? [`${at.from}/${id}`] : []), ...(at.share > 0 ? [`${at.to}/${id}`] : [])] : [id]);
 
   function file(id: string) {
     let found = files.get(id);
@@ -106,8 +122,20 @@ export function createRooms(options: { canvas: HTMLCanvasElement; url?(small: bo
     return found;
   }
 
-  async function bring(id: string) {
-    if (textures.has(id)) return true;
+  function bring(id: string) {
+    if (textures.has(id)) return Promise.resolve(true);
+    let found = coming.get(id);
+    if (!found) {
+      found = load(id).finally(() => coming.delete(id));
+      coming.set(id, found);
+    }
+    return found;
+  }
+
+  const bringAll = async (ids: (string | null | undefined)[], at: Light | null) =>
+    (await Promise.all(ids.flatMap((id) => (id ? pictures(id, at) : [])).map(bring))).every(Boolean);
+
+  async function load(id: string) {
     const blob = await file(id);
     const picture = blob && !destroyed ? await createImageBitmap(blob).catch(() => null) : null;
     if (!picture) return false;
@@ -115,22 +143,22 @@ export function createRooms(options: { canvas: HTMLCanvasElement; url?(small: bo
       picture.close();
       return false;
     }
-    if (!textures.has(id)) {
-      const texture = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, picture);
-      for (const [key, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) {
-        gl.texParameteri(gl.TEXTURE_2D, key, value);
-      }
-      textures.set(id, texture);
-      for (const old of [...textures.keys()]) {
-        if (textures.size <= KEPT) break;
-        if (old === id || old === room || old === walk?.to) continue;
-        gl.deleteTexture(textures.get(old)!);
-        textures.delete(old);
-      }
+    const texture = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, picture);
+    for (const [key, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) {
+      gl.texParameteri(gl.TEXTURE_2D, key, value);
     }
+    textures.set(id, texture);
     picture.close();
+    const needed = new Set([room, walk?.to, bound].flatMap((place) => (place ? [...pictures(place, day), ...pictures(place, wanted)] : [])));
+    for (const old of [...textures.keys()]) {
+      if (textures.size <= KEPT) break;
+      if (old === id || needed.has(old)) continue;
+      gl.deleteTexture(textures.get(old)!);
+      textures.delete(old);
+    }
     return true;
   }
 
@@ -141,23 +169,26 @@ export function createRooms(options: { canvas: HTMLCanvasElement; url?(small: bo
   }
 
   function draw() {
-    const now = room && textures.get(room);
-    if (!now || !canvas.clientWidth) return;
+    if (!room || !canvas.clientWidth) return;
+    const [now, now2] = pictures(room, day).map((id) => textures.get(id));
+    if (!now) return;
+    const [next, next2] = walk ? pictures(walk.to, day).map((id) => textures.get(id)) : [now, now2];
     const ratio = Math.min(devicePixelRatio || 1, 2);
     const [w, h] = [Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio)];
     if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
     gl.viewport(0, 0, w, h);
     const { aspect, reach } = lens();
     const t = walk ? Math.min((last - walk.start) / walk.long, 1) : 0;
-    const share = walk ? ease(walk.still ? t : Math.min(Math.max((t - 0.4) / 0.6, 0), 1)) : 0;
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, (walk && textures.get(walk.to)) || now);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, now);
+    const share = walk ? ease(Math.min(Math.max((t - 0.4) / 0.6, 0), 1)) : 0;
+    [now, now2 ?? now, next ?? now, next2 ?? next ?? now].forEach((picture, unit) => {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, picture);
+    });
     gl.uniform4f(spots.view, heading, pitch, reach, aspect);
     gl.uniform1f(spots.share, share);
-    gl.uniform1f(spots.lean, walk && !walk.still ? ease(Math.min(t / 0.9, 1)) : 0);
-    gl.uniform1f(spots.drift, walk?.still ? 0 : 0.22);
+    gl.uniform1f(spots.lean, walk ? ease(Math.min(t / 0.9, 1)) : 0);
+    gl.uniform1f(spots.drift, 0.22);
+    gl.uniform1f(spots.later, day && day.share < 1 ? day.share : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     options.onMove({ heading, pitch, reach, aspect });
   }
@@ -247,13 +278,12 @@ export function createRooms(options: { canvas: HTMLCanvasElement; url?(small: bo
   }, { signal: events.signal });
   canvas.addEventListener('webglcontextrestored', () => {
     setUp();
-    const back = room;
-    if (back) void bring(back).then(wake);
+    void bringAll([room], day).then(wake);
   }, { signal: events.signal });
   const size = new ResizeObserver(wake);
   size.observe(canvas);
 
-  async function go(id: string, facing: number, through?: number, tilt = 0, still = false) {
+  async function go(id: string, facing: number, through?: number, tilt = 0) {
     const mine = ++trip;
     gentle = false;
     if (walk) {
@@ -263,12 +293,20 @@ export function createRooms(options: { canvas: HTMLCanvasElement; url?(small: bo
       walk = null;
       done(false);
     }
-    const ok = await bring(id);
-    if (!ok || mine !== trip || destroyed) return false;
-    if (still) [facing, through, tilt] = [heading, heading, pitch];
+    bound = id;
+    let at: Light | null;
+    let ok: boolean;
+    do {
+      at = wanted; // The sun may move meanwhile.
+      ok = await bringAll([room, id], at);
+      if (mine !== trip || destroyed) return false;
+    } while (at !== wanted);
+    bound = null;
+    if (!ok) return false;
+    day = at;
     if (through === undefined || reducedMotion || !room || room === id || !shown) {
       room = id;
-      [heading, pitch, zoom] = [facing, tilt, still ? zoom : 1];
+      [heading, pitch, zoom] = [facing, tilt, 1];
       goal = { heading, pitch, zoom };
       last = performance.now();
       draw();
@@ -278,15 +316,23 @@ export function createRooms(options: { canvas: HTMLCanvasElement; url?(small: bo
     goal.zoom = zoom;
     return new Promise<boolean>((done) => {
       last = performance.now();
-      walk = { to: id, from: heading, heading: target, pitch, tilt, still, start: last, long: still ? 700 : 800 + Math.abs(target - heading) * 220, done };
+      walk = { to: id, from: heading, heading: target, pitch, tilt, start: last, long: 800 + Math.abs(target - heading) * 220, done };
       wake();
     });
   }
 
   return {
     enter: (id, facing, through, tilt) => go(id, facing, through, tilt),
-    swap: (id) => go(id, heading, heading, pitch, true),
-    prepare: (ids) => ids.forEach((id) => void file(id)),
+    async light(at) {
+      wanted = at;
+      const ok = await bringAll([room, walk?.to, bound], at);
+      if (wanted !== at || destroyed) return true; // Moved on already.
+      if (ok) day = at;
+      else wanted = day;
+      wake();
+      return ok;
+    },
+    prepare: (ids, hours) => ids.flatMap((id) => (hours ? hours.map((hour) => `${hour}/${id}`) : pictures(id, wanted))).forEach((id) => void file(id)),
     show(is) {
       shown = is;
       if (is) wake();
