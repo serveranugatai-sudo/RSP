@@ -320,8 +320,11 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, place, 
     disc(court, 12.05, 2.1, 0.09, "frame", 0.475)
     for breaker in BREAKERS:
         hump(*breaker)
-    # Block C's side of the gate: a panel wall over a long planter.
-    gate_side = Line((589, 22), (595, 62), (620, 40))
+    # Block C's side of the gate: panels and a long planter on the boundary wall beside the lane (the
+    # user's video). Nothing stands between the gate and Block C: the drive is open there.
+    gate_side = Line((577.6, 11.3), (528.5, 36.0), (595, 70))
+    flat("new paving", "paving", 0.311, ((578.7, 9.1), (464.7, 66.7), (438.0, 105.8), (445, 122), (595, 70), (596, 50), (588, -4)))
+    flat("new paving", "paving", 0.309, ((592, 44), (612, 38), (630, 110), (610, 134), (595, 70)))  # Closes the gap by the corner of Block C.
     gate_side.panels(0, gate_side.long, 2.2, lit=False)
     gate_side.box("granite", 0.2, gate_side.long - 0.2, 0.25, 0.85, 0.6, 0.8)
     gate_side.green(0.3, gate_side.long - 0.3, 0.6, 0.85, 0.5)

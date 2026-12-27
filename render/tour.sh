@@ -1,12 +1,12 @@
 #!/bin/sh
-# Turns the ground tour's layers into the website's all-round pictures, for the four times of day in
-# src/lib/ground.ts. Run from the project folder, after: scene.py -- render/layers/ground 4096 2048 40 stand hours
+# Turns the ground tour's layers into the website's all-round pictures, for every hour in hours.py.
+# Run from the project folder, after: scene.py -- render/layers/ground 4096 2048 40 stand hours
 PYTHON=${PYTHON:-/d/Blender/blender-5.3.1-windows-x64/5.3/python/bin/python.exe}
 # Large pictures: about 3 GB of memory, so not beside a render.
 "$PYTHON" render/mix.py render/layers/ground render/layers/skies render/frames/ground
-for hour in forenoon sunset dusk night; do
+for hour in night dawn sunrise morning forenoon noon afternoon golden sunset dusk; do
   mkdir -p "public/tour/large/$hour" "public/tour/small/$hour"
-  case $hour in night) a=0.26 b=0.32 ;; dusk) a=0.20 b=0.26 ;; sunset) a=0.14 b=0.18 ;; *) a=0.06 b=0.06 ;; esac
+  case $hour in night) a=0.26 b=0.32 ;; dawn | dusk) a=0.20 b=0.26 ;; sunrise | sunset) a=0.14 b=0.18 ;; *) a=0.06 b=0.06 ;; esac
   for file in render/frames/ground/$hour/*.png; do
     name=$(basename "$file" .png)
     [ "public/tour/small/$hour/$name.webp" -nt "$file" ] && continue

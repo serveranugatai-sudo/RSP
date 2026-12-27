@@ -2,12 +2,14 @@
   import { onMount, tick } from 'svelte';
   import { cubicOut } from 'svelte/easing';
   import { crossfade, fade, fly } from 'svelte/transition';
-  import { blendAt, clockText, HOURS, indiaTime, momentAt, nameAt, nearest, sunTimes, toneAt, type Hour } from '../lib/day';
+  import { blendAt, HOURS, nearest, toneAt, type Hour } from '../lib/day';
+  import { Daylight } from '../lib/daylight.svelte';
   import project from '../lib/project.json';
   import flat from '../lib/flat-1105.json';
   import { clubCamera, contains, skyCamera, stillCamera, towerCamera, type Camera, type Point } from '../lib/camera';
   import { outlinesFrom, placeAt } from '../lib/sky';
   import SiteMap from './SiteMap.svelte';
+  import TimeBar from './TimeBar.svelte';
   import { createTurn, flatOutline, floorAt, imageUrl, pictureUrl, type Turn } from '../lib/turn';
 
   let { initialPlace = null, initialFloor = null }: { initialPlace?: string | null; initialFloor?: number | null } = $props();
@@ -30,14 +32,10 @@
   let selected = $state<number | null>(initialFloor);
   let hovered = $state<number | null>(null);
   let pointed = $state<string | null>(null);
-  /** The clock in India, and the time picked on the bar; null while the bar follows the clock. */
-  let clock = $state(12);
-  let picked = $state<number | null>(null);
-  let sun = $state<[number, number]>([6, 18]);
-  const time = $derived(picked ?? clock);
+  const day = new Daylight();
   /** Flights exist for whole pictures only, so the sun waits at the nearest one meanwhile. */
   let held = $state<number | null>(null);
-  const moment = $derived(held ?? momentAt(time, sun));
+  const moment = $derived(held ?? day.moment);
   /** What the stage shows; it trails `place` while the camera is flying. */
   // svelte-ignore state_referenced_locally
   let shown = $state<string | null>(initialPlace);
@@ -79,23 +77,22 @@
     id === TOWER ? imageUrl(hour, 0, isSmall) : pictureUrl(hour, isSmall, `${id ?? 'sky'}.webp`);
   /** Still pictures on the stage, once loaded: one, and how much of a later one lies over it. */
   let light = $state.raw<{ at: string | null; from: Hour; to: Hour; share: number } | null>(null);
-  const sunny = $derived(time > sun[0] - 0.1 && time < sun[1] + 0.1);
+  const sunny = $derived(day.time > day.sun[0] - 0.1 && day.time < day.sun[1] + 0.1);
   const thumb = (id: string) => `/thumbs/${sunny ? 'day' : 'night'}/${id}.webp`;
   const camera = $derived(shown === null ? cameras.sky : shown === TOWER ? cameras.tower : shown === CLUB ? cameras.club : stillCamera(shown));
-  /** The bar's colours: night at both ends, the sun's hours in between. */
-  const track = $derived.by(() => {
-    const [rise, set] = sun;
-    const stops: [number, string][] = [
-      [rise - 1.1, '#241d1a'], [rise - 0.3, '#7a5a55'], [rise + 0.2, '#f0a070'], [rise + 1.6, '#f3d9a4'], [12, '#f6ead2'],
-      [set - 1.6, '#f3d9a4'], [set - 0.2, '#ee8a4e'], [set + 0.4, '#7d5350'], [set + 1.1, '#241d1a'],
-    ];
-    return `linear-gradient(90deg, ${stops.map(([at, color]) => `${color} ${((at / 24) * 100).toFixed(1)}%`).join(', ')})`;
-  });
   /** The view on the stage, if it can be turned. */
   const turning = $derived(
     shown === TOWER && status === 'ready' ? turn : shown === null && skyStatus === 'ready' ? sky : shown === CLUB && clubStatus === 'ready' ? club : undefined,
   );
   const heading = $derived(selected ? `Floor ${selected}` : place ? nameOf(place) : 'Choose your block');
+
+  /** The ground walk starts beside the block on show, if it passes there. */
+  const WALKS: Record<string, { href: string; name: string; about: string }> = {
+    [TOWER]: { href: '/tour/#to-block-f', name: 'Walk to the lobby', about: 'Along the lane and in through the porch' },
+    E: { href: '/tour/#temple', name: 'Walk by Block E', about: 'From the temple court' },
+    C: { href: '/tour/#ramp-side', name: 'Walk by Block C', about: 'From beside its parking' },
+  };
+  const walk = $derived((place && WALKS[place]) || { href: '/tour/', name: 'Walk in from Gate 3', about: "Past the temple to Block F's lobby" });
 
   /** Where the finished flat is on the building, while its floor is chosen. */
   const flatPath = `/flat/${flat.id}/`;
@@ -266,7 +263,7 @@
     if (to === TOWER) startTurn();
     if (to === null) startSky();
     if (to === CLUB) startClub();
-    if (!reducedMotion && (from === null || to === null)) held = nearest(momentAt(time, sun));
+    if (!reducedMotion && (from === null || to === null)) held = nearest(day.moment);
     const mix = blendAt(moment);
     const arriving = Promise.all([mix.from, ...(mix.share ? [mix.to] : [])].map((hour) => ready(still(to, small, hour))));
     if (!reducedMotion && (from === null || to === null)) {
@@ -358,12 +355,7 @@
   onMount(() => {
     small = matchMedia(SMALL_SCREEN).matches;
     reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const tell = () => {
-      sun = sunTimes();
-      clock = indiaTime();
-    };
-    tell();
-    const ticking = setInterval(tell, 20000);
+    const stopClock = day.start();
     mounted = true;
     if (place === TOWER) startTurn();
     if (place === null) startSky();
@@ -372,7 +364,7 @@
     addEventListener('popstate', back);
     return () => {
       journey++;
-      clearInterval(ticking);
+      stopClock();
       removeEventListener('popstate', back);
       turn?.destroy();
       sky?.destroy();
@@ -490,10 +482,10 @@
           </p>
         </div>
       {/key}
-      {#if !place}
-        <a href="/tour/" class="flat">
+      {#if !selected}
+        <a href={walk.href} class="flat">
           <img src="/tour/card.webp" alt="" width="4" height="3" />
-          <span><strong>Walk in from Gate 3</strong><small>Past the temple to Block F's lobby</small></span>
+          <span><strong>{walk.name}</strong><small>{walk.about}</small></span>
         </a>
       {:else if selected === flat.floor}
         <a href="/flat/{flat.id}/" class="flat">
@@ -548,30 +540,7 @@
       {/each}
     </nav>
 
-    <div class="sun" class:invisible={!mounted}>
-      <p class="clock"><strong>{clockText(time)}</strong><span>{nameAt(time, sun)}</span></p>
-      <div class="bar">
-        <input
-          type="range"
-          min="0"
-          max="1439"
-          step="1"
-          aria-label="Time of day"
-          aria-valuetext="{clockText(time)}, {nameAt(time, sun)}"
-          style:--track={track}
-          value={Math.floor(time * 60)}
-          oninput={(e) => (picked = e.currentTarget.valueAsNumber / 60)}
-          onpointerenter={prepareDay}
-          onpointerdown={prepareDay}
-          onfocus={prepareDay}
-        />
-        <div class="ends" aria-hidden="true">
-          <span style:left="{(sun[0] / 24) * 100}%">Sunrise</span>
-          <span style:left="{(sun[1] / 24) * 100}%">Sunset</span>
-        </div>
-      </div>
-      <button type="button" class="now" aria-pressed={picked === null} onclick={() => (picked = null)}>{picked === null ? 'Live' : 'Now'}</button>
-    </div>
+    <TimeBar {day} hidden={!mounted} onready={prepareDay} />
   </div>
 </main>
 
@@ -638,7 +607,6 @@
   .floors,
   .blocks,
   .flat,
-  .sun,
   .turn {
     transition: background-color 500ms ease-out;
   }
@@ -965,110 +933,6 @@
     pointer-events: none;
   }
 
-  /* The time bar. */
-  .sun {
-    display: grid;
-    grid-template-columns: max-content 1fr auto;
-    align-items: center;
-    gap: 0.9rem;
-  }
-  .clock {
-    min-width: 5.6rem;
-    white-space: nowrap;
-    color: var(--quiet);
-    font-size: 0.875rem;
-    line-height: 1.2;
-  }
-  .clock strong {
-    display: block;
-    color: var(--ink);
-    font-size: 1.375rem;
-    line-height: 1;
-    font-variant-numeric: tabular-nums;
-  }
-  .now {
-    min-width: 3.5rem;
-    min-height: 2rem;
-    padding: 0 0.75rem;
-    border-radius: 2rem;
-    background: var(--gold);
-    color: var(--on-lamp);
-    font-size: 0.9375rem;
-    font-weight: 500;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .now[aria-pressed='true'] {
-    background: none;
-    padding-inline: 0;
-    color: var(--quiet);
-    font-weight: 400;
-    text-align: right;
-    cursor: default;
-  }
-  .now[aria-pressed='true']::before {
-    content: '';
-    display: inline-block;
-    width: 0.5rem;
-    height: 0.5rem;
-    margin-right: 0.4rem;
-    border-radius: 50%;
-    background: #2f9e6e;
-  }
-  .sun input {
-    display: block;
-    width: 100%;
-    height: 2rem;
-    margin: 0;
-    appearance: none;
-    background: none;
-    cursor: pointer;
-    touch-action: none;
-  }
-  .sun input::-webkit-slider-runnable-track {
-    height: 0.5rem;
-    border-radius: 0.3rem;
-    background: var(--track);
-    box-shadow: 0 0 0 1px var(--line);
-  }
-  .sun input::-moz-range-track {
-    height: 0.5rem;
-    border-radius: 0.3rem;
-    background: var(--track);
-    box-shadow: 0 0 0 1px var(--line);
-  }
-  .sun input::-webkit-slider-thumb {
-    appearance: none;
-    width: 1.5rem;
-    height: 1.5rem;
-    margin-top: -0.5rem;
-    border: 3px solid var(--bg);
-    border-radius: 50%;
-    background: var(--color-lamp);
-    box-shadow: 0 0 0 1.5px var(--ink);
-  }
-  .sun input::-moz-range-thumb {
-    box-sizing: border-box;
-    width: 1.5rem;
-    height: 1.5rem;
-    border: 3px solid var(--bg);
-    border-radius: 50%;
-    background: var(--color-lamp);
-    box-shadow: 0 0 0 1.5px var(--ink);
-  }
-  .ends {
-    position: relative;
-    height: 1rem;
-    margin-top: -0.35rem;
-    font-size: 0.8125rem;
-    line-height: 1;
-    color: var(--quiet);
-  }
-  .ends span {
-    position: absolute;
-    translate: -50%;
-  }
-
   /* Wide screens, and phones held sideways: menus float in the corners and the middle stays clear. */
   @media (min-width: 1024px), (min-width: 640px) and (max-height: 540px) {
     .page {
@@ -1095,7 +959,7 @@
     .title,
     .floors,
     .blocks,
-    .sun {
+    .menus > :global(.sun) {
       position: absolute;
       z-index: 2;
     }
@@ -1147,17 +1011,11 @@
       line-height: 1.3;
       color: var(--mist);
     }
-    .clock,
-    .ends,
-    .now[aria-pressed='true'] {
-      color: var(--mist);
-    }
 
     /* The frost lies on a layer below the blocks, so the peek can have its own. */
     .blocks::before,
     .peek,
     .floors,
-    .sun,
     .flat {
       background: var(--glass);
       -webkit-backdrop-filter: var(--frost);
@@ -1252,12 +1110,10 @@
       left: calc(var(--edge) + env(safe-area-inset-left));
       width: 8.5rem;
     }
-    .sun {
+    .menus > :global(.sun) {
       bottom: var(--edge);
       left: calc(var(--edge) + 9.4rem + env(safe-area-inset-left));
       width: 27rem;
-      padding: 0.5rem 1rem 0.4rem;
-      border-radius: 1.1rem;
     }
     .turns {
       right: calc(var(--edge) + env(safe-area-inset-right));
@@ -1300,7 +1156,7 @@
     .map {
       width: 5.5rem;
     }
-    .sun {
+    .menus > :global(.sun) {
       left: calc(var(--edge) + 6.2rem + env(safe-area-inset-left));
       width: 22rem;
     }
