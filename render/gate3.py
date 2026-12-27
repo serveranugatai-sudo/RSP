@@ -61,7 +61,7 @@ def build(boxes, add_mesh, plant, palms, bushes, materials, glass, frosted, lamp
     slope = math.atan2(5, 62)
     x, y = ground(*along(west, east, 0.17, 0.05))
     facing = math.atan2(FRONT[1][1] - FRONT[0][1], FRONT[1][0] - FRONT[0][0]) + math.pi
-    words("BLOCK-E", 0.7, place(x, 3.35, -y), facing)
+    words("BLOCK-E", 0.64, place(x, 3.51, -y), facing)  # Between the ledge and the window.
 
     # Floodlights on the roof edge, shining down the front.
     for t in (0.17, 0.83):

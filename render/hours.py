@@ -65,6 +65,7 @@ HOURS = {
     "dusk": (_dusk, "sun7", 0, (1, 1, 1)),
 }
 PARTS = {"day": (*SUNS, "sky"), "night": ("lamps", "rooms", "moon", "indoors"), "glow": ("rooms",)}
+OVERLAP = 32  # Pixels each half of an all-round picture reaches past the middle; the same in mix.py.
 GROUPS = [*SUNS, "sky", "lamps", "rooms", "moon", "indoors"]
 
 
@@ -126,7 +127,8 @@ class Day:
 
         scene.render.film_transparent = True
         scene.render.use_compositing = True
-        scene.render.compositor_device = "GPU"
+        # Cleaning the layers of an all-round picture needs more than the graphics card's 4 GB.
+        scene.render.compositor_device = "CPU" if scene.render.resolution_x > 2000 else "GPU"
         scene.cycles.use_denoising = False
         layer.use_pass_mist = True
         layer.cycles.denoising_store_passes = True
@@ -176,9 +178,12 @@ class Day:
     def render(self, path, glow=False):
         """Writes path.day.exr, path.night.exr and, for a turn, path.glow.exr; path.json says where the camera was."""
         scene = self.scene
+        wide = scene.render.resolution_x
+        # All its layers do not fit in memory at once, so a large all-round picture is made in two halves
+        # that overlap a little; mix.py joins them.
+        parts = ("-left", "-right") if scene.camera.data.type == "PANO" and wide > 2000 else ("",)
         for kind in ("day", "night", "glow") if glow else ("day", "night"):
-            final = f"{path}.{kind}.exr"
-            if os.path.exists(final):
+            if all(os.path.exists(f"{path}.{kind}{part}.exr") for part in parts):
                 continue
             for obj in self.suns:
                 obj.hide_render = kind != "day"
@@ -188,17 +193,29 @@ class Day:
             self.set_glass(self.glass[kind == "glow"])
             scene.cycles.samples = {"day": self.samples * 3 // 2, "night": self.samples, "glow": 32}[kind]
             scene.compositing_node_group, file = self.graphs[kind]
-            file.directory, file.file_name = os.path.dirname(path), f"{os.path.basename(path)}.{kind}.draft"
-            for _ in range(4):
-                bpy.ops.render.render()
-                made = [f for f in os.listdir(os.path.dirname(path)) if f.startswith(os.path.basename(path) + f".{kind}.draft")]
-                draft = os.path.join(os.path.dirname(path), made[0])
-                if whole(draft):
-                    break
-                self.progress(f"{os.path.basename(path)} {kind} was cut short, again")
-            else:
-                raise RuntimeError(f"cannot save {final}")
-            os.replace(draft, final)
+            for part in parts:
+                final = f"{path}.{kind}{part}.exr"
+                if os.path.exists(final):
+                    continue
+                if part:
+                    scene.cycles.tile_size = 4096  # One piece on the graphics card, no detour over the disk.
+                    scene.render.use_border = scene.render.use_crop_to_border = True
+                    scene.render.border_min_y, scene.render.border_max_y = 0, 1
+                    scene.render.border_min_x = 0 if part == "-left" else 0.5 - OVERLAP / wide
+                    scene.render.border_max_x = 1 if part == "-right" else 0.5 + OVERLAP / wide
+                file.directory, file.file_name = os.path.dirname(path), f"{os.path.basename(path)}.{kind}{part}.draft"
+                for _ in range(4):
+                    bpy.ops.render.render()
+                    made = [f for f in os.listdir(os.path.dirname(path)) if f.startswith(os.path.basename(path) + f".{kind}{part}.draft")]
+                    draft = os.path.join(os.path.dirname(path), made[0])
+                    if whole(draft):
+                        break
+                    self.progress(f"{os.path.basename(path)} {kind}{part} was cut short, again")
+                else:
+                    raise RuntimeError(f"cannot save {final}")
+                os.replace(draft, final)
+                if part:
+                    self.progress(f"done {os.path.basename(path)} {kind}{part}")
         camera = scene.camera
         with open(path + ".json", "w") as f:
             json.dump({"turn": [list(r) for r in camera.matrix_world.to_3x3()], "lens": camera.data.lens / camera.data.sensor_width,

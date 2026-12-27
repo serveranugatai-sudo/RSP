@@ -2,6 +2,7 @@
 # Turns the ground tour's layers into the website's all-round pictures, for the four times of day in
 # src/lib/ground.ts. Run from the project folder, after: scene.py -- render/layers/ground 4096 2048 40 stand hours
 PYTHON=${PYTHON:-/d/Blender/blender-5.3.1-windows-x64/5.3/python/bin/python.exe}
+# Large pictures: about 3 GB of memory, so not beside a render.
 "$PYTHON" render/mix.py render/layers/ground render/layers/skies render/frames/ground
 for hour in forenoon sunset dusk night; do
   mkdir -p "public/tour/large/$hour" "public/tour/small/$hour"
