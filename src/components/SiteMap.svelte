@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Camera } from '../lib/camera';
   import grounds from '../lib/grounds.json';
-  import places from '../lib/outlines.json';
+  import places from '../lib/places.json';
 
   /** The blocks from above, north up, with a beam that shows where the picture is taken from. */
   let { current, pointed, camera, onpoint, onpick }: {
