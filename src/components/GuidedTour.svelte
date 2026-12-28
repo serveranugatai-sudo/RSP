@@ -72,6 +72,7 @@
         walk!.show(true);
         sky?.rest();
       } else {
+        sky?.stay();
         if (to !== shown) {
           dark = true;
           sky?.setMoment(HOURS.indexOf(next.hour));

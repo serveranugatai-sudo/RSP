@@ -48,6 +48,8 @@ export interface Turn {
   home(): Promise<void>;
   /** Out of sight: gives graphics memory back, keeping the view it rests on. */
   rest(): void;
+  /** Someone is back: the rest of the turn may load again. */
+  stay(): void;
   destroy(): void;
 }
 
@@ -73,7 +75,7 @@ interface Scene {
   shape: string;
 }
 /** Blocks whose pictures come from the model of 28 December's evening; the rest still wait for theirs. */
-const RENEWED = ['A', 'B', 'C'];
+const RENEWED = ['A', 'B', 'C', 'E'];
 // Each of the first three shape files lists the views round Block F, then the one from the air, then the club house.
 const SCENES: Record<TurnOptions<unknown>['scene'], Scene> = {
   F: { frames: settings.frames, camera: towerCamera, row: (frame) => frame, every: settings.every, shape: 'shape' },
@@ -87,6 +89,8 @@ const SCENES: Record<TurnOptions<unknown>['scene'], Scene> = {
     }),
   ) as Record<keyof typeof blocks, Scene>),
 };
+
+const savesData = () => !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
 
 export const pictureUrl = (look: Look, small: boolean, name: string) => `/views/${look}/${small ? 'small' : 'large'}/${name}`;
 
@@ -188,13 +192,15 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
   const sources = new Map<string, Source & { frame: number; used: number }>();
   let clock = 0;
 
-  function fetchFile(url: string) {
+  /** Ends when someone leaves the view, so the rest of its turn does not hold up the next place. */
+  let staying = new AbortController();
+  let away = false;
+  function fetchFile(url: string, waits = false) {
     let file = files.get(url);
     if (!file) {
-      file = fetch(url).then(
-        (response) => (response.ok && response.headers.get('content-type')?.startsWith('image/') ? response.blob() : null),
-        () => null,
-      );
+      file = fetch(url, waits ? { priority: 'low', signal: staying.signal } : {})
+        .then((response) => (response.ok && response.headers.get('content-type')?.startsWith('image/') ? response.blob() : null))
+        .catch(() => null);
       files.set(url, file);
       void file.then((blob) => blob || files.delete(url));
     }
@@ -273,6 +279,7 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
   let requested = '';
   let turned = false;
   async function loadTurn() {
+    if (away) return;
     turned = true;
     const wanted = hoursAt(aim);
     const key = wanted.join();
@@ -293,7 +300,8 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
       while (order.length && !destroyed && requested === key) {
         const [frame, hour] = order.shift()!;
         const url = urlOf(hour, frame);
-        const blob = await fetchFile(url);
+        const blob = await fetchFile(url, true);
+        if (destroyed || requested !== key) return;
         if (!blob) {
           failed.add(url);
           continue;
@@ -630,8 +638,7 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
       options.onReady();
       wake();
       // On data-saver connections, fetch the other sides only once someone turns the view.
-      const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
-      if (!connection?.saveData) void loadTurn();
+      if (!savesData()) void loadTurn();
     })
     .catch((error) => {
       if (destroyed) return;
@@ -674,6 +681,10 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
       });
     },
     rest() {
+      away = true;
+      requested = '';
+      staying.abort();
+      staying = new AbortController();
       const kept = new Set(resting().flatMap((frame) => hoursAt(moment).map((hour) => urlOf(hour, frame))));
       for (const [url, source] of sources) {
         if (kept.has(url)) continue;
@@ -681,8 +692,15 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
         sources.delete(url);
       }
     },
+    stay() {
+      if (!away) return;
+      away = false;
+      if (turned || (bender && !savesData())) void loadTurn();
+      wake();
+    },
     destroy() {
       destroyed = true;
+      staying.abort();
       cancelAnimationFrame(request);
       observer.disconnect();
       events.abort();

@@ -384,9 +384,9 @@
   });
 
   $effect(() => {
-    if (shown !== TOWER) turn?.rest();
-    if (shown !== null) sky?.rest();
-    if (shown !== CLUB) club?.rest();
+    turn?.[shown === TOWER ? 'stay' : 'rest']();
+    sky?.[shown === null ? 'stay' : 'rest']();
+    club?.[shown === CLUB ? 'stay' : 'rest']();
   });
 
   $effect(() => {
