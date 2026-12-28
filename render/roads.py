@@ -1,12 +1,14 @@
 """The roads round the site, the lake and the three gates.
 
-The centre lines come from OpenStreetMap (roads.json). Lanes that touch the site are moved a few
-metres to meet the plan the blocks were traced from. Points are x, y on the ground, in metres.
+The centre lines come from OpenStreetMap (roads.json). Near the site they are moved a few metres to meet
+the site plan the blocks are traced from; the lake wall, its curve by Blocks B and C and gate 2 follow the plan. Points are x, y on the ground, in metres.
 """
 import json
 import math
 import os
 import random
+
+from gate3 import ground
 
 MAP = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "roads.json"), encoding="utf8"))
 MAIN_WIDE, LANE_WIDE, DRIVE_WIDE = 9.0, 4.4, 5.0
@@ -22,15 +24,42 @@ def smooth(points, times=2):
     return [tuple(p) for p in points]
 
 
-MAIN = smooth(MAP["main"], 1)
+# How far the roads by gate 1 are moved, with Block A's end on the plan; the shift fades out along the way.
+MOVED = tuple(p - q for p, q in zip(ground(104, 292), (-104.8, -62.5)))
+
+
+def moved(x, y, whole=False):
+    """Where a spot of the map belongs beside the plan. whole: moved all the way, as everything at gate 1 is."""
+    t = 1.0 if whole else 1 - max(0.0, min(1.0, (math.hypot(x + 111.8, y + 67.7) - 95) / 150))
+    t = t * t * (3 - 2 * t)
+    return x + MOVED[0] * t, y + MOVED[1] * t
+
+
+def rounded(ring):
+    """A closed outline with its corners cut."""
+    out = []
+    for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1]):
+        out += [(x1 * 0.75 + x2 * 0.25, y1 * 0.75 + y2 * 0.25), (x1 * 0.25 + x2 * 0.75, y1 * 0.25 + y2 * 0.75)]
+    return out
+
+
+MAIN = smooth([moved(*p) for p in MAP["main"]], 1)
 # Gate 1 stands about 8 m before Block A, and the drive keeps 3.4 m from the block's face (photos of 27 December).
-GATE_1, WAY_1 = (-111.8, -67.7), math.atan2(41.3, 24.5)
-DRIVE = smooth([GATE_1, (-107.7, -60.8), (-86.4, -24.6), *[tuple(p) for p in MAP["drive"][-2:]]], 3)
+GATE_1, WAY_1 = moved(-111.8, -67.7, True), math.atan2(41.3, 24.5)
+DRIVE = smooth([GATE_1, moved(-107.7, -60.8, True), *(ground(*p) for p in ((288, 251), (325, 254), (362, 246), (402, 229), (434, 206), (448, 182), (445, 150), (440, 115), (440, 80)))], 2)
 RISE = 0.95  # Gate 1 and Pragati Path before it stand this much above the parking: from the gate Block A's ledge is at eye level.
-LANES = [smooth(line) for line in MAP["lanes"]]
+_turn = ground(420, -50)  # Where the lane to gate 2 leaves the one to gate 3, north of the lake.
+_lanes = [[moved(*p) for p in line] for line in MAP["lanes"]]
+_lanes[0] = [_turn, *_lanes[0][1:]]
+_lanes[30] = [_turn, ground(432, 0), ground(439, 68)]
+_lanes[31] = [_turn, (-100, 45.5), (-91, 51), *[tuple(p) for p in MAP["lanes"][31][3:]]]
+LANES = [smooth(line) for line in _lanes]
+# Gate 2 stands between the end of the lake wall and the corner of the lane wall, as on the plan.
+GATE_2 = ground(442, 80)
+WAY_2 = math.atan2(*(b - a for a, b in list(zip(ground(438, 40), GATE_2))[::-1]))
 # From gate 2 between Blocks B and C to the paving in front of Block F.
-CROSS = [(-85, 14.4), (-74, 14.4), (-66, 12.2), (-54, 7.8), (-46, 8.6)]
-EVERY = [(MAIN, MAIN_WIDE + 3), (smooth(MAP["drive"]), DRIVE_WIDE), *((line, LANE_WIDE) for line in LANES)]
+CROSS = [ground(447, 176), ground(464, 218), (-53, 7.4), (-46, 8.6)]
+EVERY = [(MAIN, MAIN_WIDE + 3), (DRIVE, DRIVE_WIDE), *((line, LANE_WIDE) for line in LANES)]
 
 
 def widen(points, distance):
@@ -45,19 +74,22 @@ def widen(points, distance):
     return out
 
 
-LAKE = [tuple(p) for p in MAP["lake"] if not (-126 < p[0] < -111 and p[1] < -54)]  # Without the steps' small notch.
-BANK = widen(LAKE, 3.2)
+# The lake: beside the blocks from the plan, the far side from the map. Clockwise, without an inward corner.
+LAKE = rounded([*(moved(*p) for p in ((-155.5, 17.4),)), *(ground(*p) for p in ((381, 0), (412, 185), (386, 210), (333, 222), (247, 230), (143, 234))),
+                ground(100, 212), *(moved(*p) for p in ((-137.0, -59.1), (-146.3, -53.4), (-154.5, -46.6), (-160.6, -39.5), (-164.6, -32.8), (-165.8, -21.0), (-166.0, 8.0), (-160.6, 14.6)))])
+BANK = widen(LAKE, 3.0)
+LAKE_MIDDLE = sum(p[0] for p in LAKE) / len(LAKE), sum(p[1] for p in LAKE) / len(LAKE)
 
+# The tall wall between the drive and the lake: beside Block A, along Block B's bend and round the curve by Block C to
+# gate 2, as on the plan. It leaves 4 to 5 m between its planter and the pillars.
+DRIVE_WALL = smooth([moved(-113.8, -64.7, True), *(ground(*p) for p in ((286, 239), (322, 241), (357, 234), (397, 215), (424, 199), (434, 180), (434, 150), (430, 110), (427, 84)))], 2)
+_blocks = [ground(*p) for p in ((445, 122), (495, 270), (478, 278), (448, 217), (365, 258), (301, 273), (290, 262), (104, 292))]
 # Kept free of houses and wild trees: the way in at gate 1 and Block A's front, and the way in at gate 3.
-CLEAR = ([(-124, -66), (-112, -92), (-70, -104), (-58, -68), (-80, -58), (-99, -48), (-112, -56)], [(-94, 50), (-86, 72), (-74, 66), (-70, 54), (-80, 44)])
-
-# The tall wall beside the drive leaves about 5.5 m between its planter and Block A's pillars, as in the photo from gate 1.
-DRIVE_WALL = [(-113.8, -64.7), (-90.1, -24.7), (-86.9, -14.5), (-86.2, -7.0)]
-# Paved beside the drive, from the blocks to the planter under the tall wall, and before gate 1. No trees here.
-PAVED = [[(-113.8, -64.7), (-100.3, -41.9), (-94.4, -45.0), (-104.6, -62.4), (-102.4, -72.6), (-117.4, -64.0)],
-         [(-100.3, -41.9), (-90.1, -24.7), (-86.4, -8.3), (-76, -16), (-80.2, -21), (-94.4, -45.0)],
-         [(-119, -64), (-101, -73), (-86, -84), (-82, -92), (-116, -78)],
-         [(-113.8, -64.7), (-90.1, -24.7), (-86.9, -14.5), (-89, -8), (-107.7, -49.9), (-118, -60)]]  # Behind the wall: slim trees only.
+CLEAR = ([moved(*p, True) for p in ((-124, -66), (-112, -92), (-70, -104), (-58, -68), (-80, -58), (-99, -48), (-112, -56))], [(-94, 50), (-86, 72), (-74, 66), (-70, 54), (-80, 44)])
+# Paved from the blocks to the planter under the tall wall, and before gate 1. No trees here.
+PAVED = [[*DRIVE_WALL, ground(466, 80), *_blocks, moved(-102.4, -72.6, True), moved(-117.4, -64.0, True)],
+         [moved(*p, True) for p in ((-119, -64), (-101, -73), (-86, -84), (-82, -92), (-116, -78))],
+         [*DRIVE_WALL, *(ground(*p) for p in ((412, 90), (416, 180), (388, 214), (335, 226), (247, 234), (143, 238))), moved(-118, -60, True)]]  # Behind the wall: slim trees only.
 
 
 def near(x, y, margin):
@@ -84,10 +116,14 @@ def downhill(x, y):
     return RISE * (1 - max(0.0, min(1.0, (inside - 1.2) / (end - 1.2))))
 
 
+ON_ROAD = moved(-111.4, -82.4, True)  # A point on Pragati Path's middle line, before gate 1.
+ROAD_TOP = moved(-107, -84, True)
+
+
 def raised(x, y):
     """How much higher Pragati Path lies near gate 1; it falls away gently along the road, and beyond its edges."""
     most = 0.0
-    fall = 1 - math.hypot(x + 107, y + 84) / 78
+    fall = 1 - math.hypot(x - ROAD_TOP[0], y - ROAD_TOP[1]) / 78
     if fall > 0:
         off = 1e9
         for (x1, y1), (x2, y2) in zip(MAIN, MAIN[1:]):
@@ -134,7 +170,7 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, parked,
     def strip(name, points, wide, height, material, shift=0.0, lift=raised):
         """A band along a line; `shift` moves it to the left of the way the line runs."""
         sides = []
-        if lift is downhill or any(math.hypot(x + 107, y + 84) < 100 for x, y in points):
+        if lift is downhill or any(math.hypot(x - ROAD_TOP[0], y - ROAD_TOP[1]) < 100 for x, y in points):
             points = finely(points, 1.0 if lift is downhill else 2.5)
         for i, (x, y) in enumerate(points):
             (x1, y1), (x2, y2) = points[max(i - 1, 0)], points[min(i + 1, len(points) - 1)]
@@ -158,8 +194,21 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, parked,
         m = [c * long, 0, -s * long, 0, 0, tall, 0, 0, -s * deep, 0, -c * deep, 0, x, up, -y, 1]
         groups.setdefault(material, []).append({"m": m, "c": tint})
 
+    def cage(x, y, turn):
+        """The black guard round a young tree."""
+        for a in (-0.42, 0.42):
+            for b in (-0.42, 0.42):
+                box("iron", x + math.cos(turn) * a - math.sin(turn) * b, y + math.sin(turn) * a + math.cos(turn) * b, 0.95, 0.05, 1.5, 0.05, turn)
+            for up in (0.35, 0.95, 1.65):
+                box("iron", x - math.sin(turn) * a, y + math.cos(turn) * a, up, 0.88, 0.04, 0.03, turn)
+                box("iron", x + math.cos(turn) * a, y + math.sin(turn) * a, up, 0.03, 0.04, 0.88, turn)
+            for k in range(7):
+                d = -0.36 + k * 0.12
+                box("iron", x + math.cos(turn) * d - math.sin(turn) * a, y + math.sin(turn) * d + math.cos(turn) * a, 1.0, 0.012, 1.3, 0.012, turn)
+                box("iron", x + math.cos(turn) * a - math.sin(turn) * d, y + math.sin(turn) * a + math.cos(turn) * d, 1.0, 0.012, 1.3, 0.012, turn)
+
     # Roads: dusty edges first, then the surface, then the painted lines.
-    here = [p for p in finely(MAIN, 2.5) if math.hypot(p[0] + 107, p[1] + 84) < 82]
+    here = [p for p in finely(MAIN, 2.5) if math.hypot(p[0] - ROAD_TOP[0], p[1] - ROAD_TOP[1]) < 82]
     for side in (-1, 1):  # Grass banks beside the raised part of the road.
         strip("bank", here, 8.0, 0.02, "grass", side * 10.2)
     strip("verge", MAIN, MAIN_WIDE + 4, 0.09, "dirt")
@@ -182,31 +231,61 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, parked,
              [(k * many + i, k * many + i + 1, (k + 1) * many + i + 1, (k + 1) * many + i) for k in range(len(rows) - 1) for i in range(many - 1)], materials["drive setts"])
     strip("cross", CROSS, 3.6, 0.325, "paving")
     # Paved from the blocks right up to the planter under the tall wall.
-    for n, sides in enumerate(PAVED[:2]):
-        add_mesh(f"road drive side {n}", [(x, y, 0.312 + n * 0.001) for x, y in sides], [tuple(range(len(sides)))], materials["drive setts"])
+    def sheet(name, outline, height, material):
+        area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(outline, outline[1:] + outline[:1]))
+        add_mesh(name, [(x, y, height) for x, y in (outline if area > 0 else outline[::-1])], [tuple(range(len(outline)))], materials[material])
 
-    # The lake with its stone bank, the painted wall towards the blocks and the railing by the road.
-    for name, outline, height, material in (("bank", BANK, 0.2, "bank"), ("water", LAKE, 0.24, "water")):
-        add_mesh("lake " + name, [(x, y, height) for x, y in outline][::-1], [tuple(range(len(outline)))], materials[material])
+    sheet("road drive side", PAVED[0], 0.312, "drive setts")
+    sheet("road promenade", PAVED[2], 0.19, "promenade")
+
+    # The lake, from the user's photos of 28 December: a brown paved walk, red steps with cream edges down to a muddy
+    # shore, and still, dark green water.
+    def band(name, outer, inner, high, low, material):
+        ring = [(*p, high) for p in outer] + [(*p, low) for p in inner]
+        n = len(outer)
+        add_mesh("lake " + name, ring, [(i + n, (i + 1) % n + n, (i + 1) % n, i) for i in range(n)], materials[material])
+
+    band("walk", BANK, LAKE, 0.2, 0.2, "promenade")
+    for k in range(4):
+        outer, lip, inner = widen(LAKE, -0.9 * k) if k else LAKE, widen(LAKE, -0.9 * k - 0.14), widen(LAKE, -0.9 * (k + 1))
+        band("edge", outer, lip, 0.2 - 0.3 * k, 0.2 - 0.3 * k, "riser")
+        band("tread", lip, inner, 0.2 - 0.3 * k, 0.2 - 0.3 * k, "tread")
+        band("riser", inner, widen(LAKE, -0.9 * (k + 1) - 0.01), 0.2 - 0.3 * k, -0.1 - 0.3 * k, "riser")
+    band("shore", widen(LAKE, -3.6), widen(LAKE, -7.0), -1.0, -1.45, "mud")
+    sheet("lake water", widen(LAKE, -4.6), -1.2, "water")
     ring = BANK + BANK[:1]
-    paints = ("paint blue", "paint green", "paint cream", "paint ochre", "paint cream", "paint pink")
+    # The painted side of the walls towards the lake: pictures of birds, trees, boats, the sun and elephants, one after another.
+    painted = 0
+
+    def mural(x, y, turn, long, low, high):
+        nonlocal painted
+        (cx, cy), n, half = LAKE_MIDDLE, painted, long / 2
+        painted += 1
+        dx, dy = math.cos(turn), math.sin(turn)
+        if (cx - x) * -dy + (cy - y) * dx > 0:  # Seen from the lake, the picture must not be mirrored.
+            dx, dy = -dx, -dy
+        ox, oy = dy * 0.115, -dx * 0.115
+        wall = add_mesh("lake mural", [(x - dx * half + ox, y - dy * half + oy, low), (x + dx * half + ox, y + dy * half + oy, low), (x + dx * half + ox, y + dy * half + oy, high), (x - dx * half + ox, y - dy * half + oy, high)], [(0, 1, 2, 3)], materials["mural"])
+        u, v, spots = (n * 5 % 12) % 4 / 4, (n * 5 % 12) // 4 / 3, wall.data.uv_layers.new(name="UVMap").data
+        for corner, (a, b) in enumerate(((0.002, 0.002), (0.248, 0.002), (0.248, 0.331), (0.002, 0.331))):
+            spots[corner].uv = (u + a, v + b)
+
     # The tall wall opposite Blocks A, B and C, from the video of the drive under Block C and the photo from gate 1.
-    tall = [(x, y, turn) for x, y, turn in along(ring, 3.0) if x > -112 and -6.5 < y < 9]
-    for (x1, y1), (x2, y2) in zip(DRIVE_WALL, DRIVE_WALL[1:]):
-        run, heading = math.hypot(x2 - x1, y2 - y1), math.atan2(y2 - y1, x2 - x1)
-        tall += [(x1 + math.cos(heading) * u, y1 + math.sin(heading) * u, heading) for u in (min(1.5 + k * 3, run - 1.4) for k in range(math.ceil(run / 3)))]
+    tall = [spot for spot in along(DRIVE_WALL, 3.0, 1.5)]
     for i, (x, y, turn) in enumerate(tall):
-            away = 1 if (x + 130) * -math.sin(turn) + (y + 20) * math.cos(turn) > 0 else -1
+            away = 1 if (x - LAKE_MIDDLE[0]) * -math.sin(turn) + (y - LAKE_MIDDLE[1]) * math.cos(turn) > 0 else -1
 
             def out(d, along=0.0):
                 return x + math.cos(turn) * along - math.sin(turn) * d * away, y + math.sin(turn) * along + math.cos(turn) * d * away
 
-            low = downhill(x, y) if x < -100 else 0.0  # The planter steps down with the drive; the wall's top stays level.
+            low = downhill(x, y)  # The planter steps down with the drive; the wall's top stays level.
             box("panel", x, y, 1.65, 3.12, 3.0, 0.2, turn)
+            mural(x, y, turn, 3.0, 0.25, 3.1)
             box("brown", *out(0.06), 2.35 + low * 0.35, 3.12, 0.16, 0.3, turn)
             box("brown", *out(0.06), 1.3 + low * 0.17, 0.36, 2.1 + low * 0.35, 0.3, turn)
             box("kerb", x, y, 3.17, 3.14, 0.07, 0.3, turn)
-            box("granite", *out(0.42), 0.6 + low / 2, 3.12, 0.8 + low, 0.6, turn)
+            curve = i > len(tall) - 12  # By gate 2 the planter is plain brown.
+            box("brown" if curve else "granite", *out(0.42), 0.6 + low / 2, 3.12, 0.8 + low, 0.6, turn)
             box("skirting", *out(0.43), 0.28 + low, 3.13, 0.2, 0.62, turn)
             for k in range(7):
                 px, py = out(0.45, -1.3 + k * 0.43)
@@ -215,9 +294,10 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, parked,
                 box("iron", x, y, up, 3.1, 0.05, 0.05, turn)
             for k in range(14):
                 box("iron", *out(0, -1.45 + k * 0.22), 3.65, 0.025, 0.85, 0.025, turn)
-            if i % 2 == 0:
+            if i % 2 == 0:  # Slim ashoka trees along the walk, each in a black cage.
                 slim = plant(trees[i % 4], *(lambda p: (p[0], 0.2, -p[1]))(out(-1.2)), 1.0)
                 slim.scale.x, slim.scale.y, slim.scale.z = 0.34, 0.34, 1.15
+                cage(*out(-1.2), turn)
             box("glow", *out(0.2), 2.2 + low * 0.35, 0.14, 0.05, 0.1, turn)  # A small lamp under each beam.
             if i % 7 == 3:  # Tall lamp posts behind the wall, with an arm to each side.
                 px, py = out(-0.7)
@@ -230,17 +310,24 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, parked,
                     box("lamp", hx, hy, up - 0.03, 0.18, 0.04, 0.5, turn)
                 hx, hy = out(1.3)
                 lamp("POINT", place(hx, 7.2, -hy), 1100, (1, 0.8, 0.55), shadow_soft_size=0.2)
-    for i, (x, y, turn) in enumerate(along(ring, 3.0)):
-        if x > -117 and y < 9:
-            continue  # The tall wall stands here.
-        if near(x, y, 0.3):
-            continue
-        if x > -112 or y > 8:
-            box(paints[(i * 5) % 6], x, y, 1.0, 3.0, 1.7, 0.18, turn)
-            box("kerb", x, y, 1.9, 3.02, 0.12, 0.3, turn)
-            if i % 2 == 0:
-                slim = plant(trees[i % 4], x, 0.2, -y, 0.9)
+    for x, y, turn in along(ring, 3.0):
+        if min(math.hypot(x - a, y - b) for a, b in DRIVE_WALL) < 9 or near(x, y, 0.3):
+            continue  # The tall wall stands here, or a lane.
+        if y > 20 or (y > -5 and x > -110):  # Towards the houses: the same painted wall, lower, under a fence of spikes.
+            box("panel", x, y, 1.1, 3.04, 1.9, 0.18, turn)
+            box("kerb", x, y, 2.08, 3.04, 0.08, 0.26, turn)
+            mural(x, y, turn, 3.0, 0.25, 2.04)
+            for up in (2.25, 2.85):
+                box("iron", x, y, up, 3.0, 0.05, 0.05, turn)
+            for k in range(14):
+                d = -1.45 + k * 0.22
+                box("iron", x + math.cos(turn) * d, y + math.sin(turn) * d, 2.55, 0.025, 0.95, 0.025, turn)
+            toward = math.atan2(LAKE_MIDDLE[1] - y, LAKE_MIDDLE[0] - x)
+            if painted % 2 == 0:
+                sx, sy = x + math.cos(toward) * 1.2, y + math.sin(toward) * 1.2
+                slim = plant(trees[painted % 4], sx, 0.2, -sy, 0.9)
                 slim.scale.x, slim.scale.y, slim.scale.z = 0.3, 0.3, 0.95
+                cage(sx, sy, turn)
         else:
             box("post", x, y, 0.95, 0.4, 1.7, 0.4, turn)
             mx, my = x + math.cos(turn) * 1.5, y + math.sin(turn) * 1.5
@@ -287,9 +374,10 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, parked,
         """The tall striped gate with a projecting top, and its two barred gates standing open, or one that slides."""
         at, across = frame(x, y, turn), turn - math.pi / 2
         for side in (-1, 1):
-            box("clad", *at(side * wide / 2, 0), tall / 2, 1.0, tall, 1.5, across)
-            for k in range(int(tall / 0.55)):
-                box("groove", *at(side * wide / 2, 0), 0.4 + k * 0.55, 1.04, 0.05, 1.54, across)
+            box("pier", *at(side * wide / 2, 0), tall / 2, 1.3, tall, 1.5, across)
+            for k in range(int(tall / 0.42)):
+                box("groove", *at(side * wide / 2, 0), 0.5 + k * 0.42, 1.32, 0.025, 1.52, across)
+            box("iron", *at(side * wide / 2, 0), 0.32, 1.36, 0.3, 1.56, across)
             if sliding:
                 continue
             leaf = side * (wide / 2 - 0.55)
@@ -297,8 +385,9 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, parked,
                 box("iron", *at(leaf, 0.9 + k * wide * 0.027), 1.4, 0.05, 2.3, 0.05, across)
             for up in (0.35, 1.4, 2.5):
                 box("iron", *at(leaf, 0.9 + wide * 0.2), up, 0.07, 0.09, wide * 0.42, across)
-        box("clad", *at(0, 0), tall + 0.45, wide + 1.6, 0.9, 1.7, across)
-        box("brown", *at(0, 0), tall + 1.05, wide + 2.6, 0.3, 2.6, across)
+        box("brown", *at(0, 0), tall + 0.45, wide + 1.8, 0.9, 1.8, across)
+        for k in range(3):
+            box("brown", *at(0, 0), tall + 0.94 + k * 0.09, wide + 2.1 + k * 0.25, 0.09, 2.1 + k * 0.25, across)
         for side in (-1, 0, 1):
             box("glow", *at(side * wide * 0.3, 0), tall - 0.02, 0.5, 0.04, 0.3, across)
         lamp("AREA", place(x, tall - 0.2, -y), 160, (1, 0.86, 0.68), size=2.0)
@@ -393,7 +482,7 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, parked,
 
         def by_road(px, py, off):
             """The spot `off` metres before the road's middle line, straight out from a point."""
-            d = -(px + 111.4) * ry + (py + 82.4) * rx  # How far the point lies on this side of the road.
+            d = -(px - ON_ROAD[0]) * ry + (py - ON_ROAD[1]) * rx  # How far the point lies on this side of the road.
             return px + ry * (d - off), py - rx * (d - off)
 
         left, right = at(-4.7, 1.0), at(10.6, 0.6)
@@ -404,7 +493,7 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, parked,
         g1, g2 = at(10.75, -0.4), at(11.4, -4.6)
         g3 = by_road(*g2, 7.2)
         g4 = g3[0] + rx * 24, g3[1] + ry * 24
-        beds = [g1, g2, g3, g4, (-86.6, -80.6)]
+        beds = [g1, g2, g3, g4, moved(-86.6, -80.6, True)]
         add_mesh("road garden", [(x, y, 0.62) for x, y in beds], [tuple(range(len(beds)))], materials["paint green"])
         for (x1, y1), (x2, y2) in zip(beds, beds[1:]):
             run, turn = math.hypot(x2 - x1, y2 - y1), math.atan2(y2 - y1, x2 - x1)
@@ -465,7 +554,7 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, parked,
             item["m"][13] += RISE
 
     # Gate 2, beside Block C: low green gates, a small hut with a red roof, dark planters.
-    gx, gy, way = -87.5, 14.7, math.atan2(-1.6, 13.8)
+    (gx, gy), way = GATE_2, WAY_2
     at, across = frame(gx, gy, way), way - math.pi / 2
     for side, open_by in ((-1, 0.35), (1, 1.25)):
         lx, ly = at(side * 2.4, 0)
@@ -485,9 +574,6 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, parked,
     corners = [at(-3.7 + u, 1.0 + v) for u, v in ((-1.3, -1.3), (1.3, -1.3), (1.3, 1.3), (-1.3, 1.3))]
     add_mesh("road hut roof", [(x, y, 2.7) for x, y in corners] + [(hx, hy, 3.8)], [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], materials["clay"])
     number(*at(-2.6, -0.26), 2.45, across, "2")
-    # Open paving inside the gate, where the lakeside drive and the way between Blocks B and C meet.
-    square = [(-87.2, 17.6), (-87.6, 11.8), (-85.4, 2), (-80, -5.8), (-72.4, 9.6), (-65.5, 10.6), (-65.8, 14), (-81.8, 20.2)]
-    add_mesh("road square", [(x, y, 0.315) for x, y in square], [tuple(range(len(square)))], materials["paving"])
     ramp = [at(u, v) for u, v in ((-2.2, -3.2), (2.2, -3.2), (2.4, 0.3), (-2.4, 0.3))]
     add_mesh("road ramp", [(x, y, h) for (x, y), h in zip(ramp, (0.14, 0.14, 0.325, 0.325))], [(0, 1, 2, 3)], materials["street"])
 
@@ -504,7 +590,15 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, parked,
     for k in range(37):
         box("iron", *at(-3.4 + k * 0.1, 0.95), 1.65, 0.025, 1.35, 0.03, across)
     # The guard's room in the pillar on that side, its door lit and open towards the drive.
-    box("clad", *at(-5.4, 0.3), 1.6, 2.4, 3.2, 2.2, across)
+    # The other leaf, swung in from its pillar.
+    lean = math.radians(68)
+    (x1, y1), (x2, y2) = at(3.1, 0.75), at(3.1 - 3 * math.cos(lean), 0.75 + 3 * math.sin(lean))
+    swing = math.atan2(y2 - y1, x2 - x1)
+    for low, high in ((0.35, 0.95), (0.95, 1.03), (2.3, 2.38)):
+        box("iron", (x1 + x2) / 2, (y1 + y2) / 2, (low + high) / 2, 3.0, high - low, 0.07, swing)
+    for k in range(31):
+        box("iron", x1 + (x2 - x1) * k / 30, y1 + (y2 - y1) * k / 30, 1.65, 0.025, 1.35, 0.03, swing)
+    box("pier", *at(-5.4, 0.3), 1.6, 2.4, 3.2, 2.2, across)
     box("brown", *at(-5.4, 0.3), 3.28, 2.8, 0.2, 2.6, across)
     box("iron", *at(-5.2, 1.41), 1.4, 1.2, 2.3, 0.04, across)
     box("glow dim", *at(-5.2, 1.44), 1.38, 1.0, 2.1, 0.03, across)

@@ -1,0 +1,9 @@
+---
+import Base from '../layouts/Base.astro';
+import GuidedTour from '../components/GuidedTour.svelte';
+import project from '../lib/project.json';
+---
+
+<Base title={`Guided tour of ${project.name}`} description={`Two minutes round ${project.name}: Gate 3, the temple garden, ${project.tower.name}, a flat, the roof garden, the Club house and the pool. ${project.location}.`}>
+  <GuidedTour client:load />
+</Base>

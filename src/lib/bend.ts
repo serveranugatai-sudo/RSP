@@ -123,7 +123,9 @@ uniform sampler2D depths[2];
 uniform vec2 texel[2];
 uniform float share, lod, later;
 uniform vec4 floorBand; // low, high, glow, dim
-uniform vec2 tower[4]; // corners, anticlockwise
+uniform vec2 tower[12]; // corners, in order
+uniform int corners;
+uniform float reach; // how far balconies stand out from the walls
 uniform bool hasLit;
 
 vec3 look(View v) {
@@ -132,13 +134,15 @@ vec3 look(View v) {
   vec2 side = vec2(dot(offset, v.right), dot(offset, v.up)) / depth * v.frame.xy + v.frame.zw;
   return vec3(side.x * 0.5 + 0.5, 0.5 - side.y * 0.5, depth);
 }
-/** On the tower or its balconies, which reach a little past the corners. */
+/** On the building or its balconies. The outline may have inner corners. */
 bool onTower(vec2 at) {
-  for (int i = 0; i < 4; i++) {
-    vec2 way = normalize(tower[(i + 1) % 4] - tower[i]), off = at - tower[i];
-    if (way.x * off.y - way.y * off.x < -1.3) return false;
+  bool inside = false;
+  for (int i = 0; i < corners; i++) {
+    vec2 a = tower[i], b = tower[(i + 1) % corners], way = b - a, off = at - a;
+    if (length(off - way * clamp(dot(off, way) / dot(way, way), 0.0, 1.0)) < reach) return true;
+    if ((a.y > at.y) != (b.y > at.y) && at.x < way.x * off.y / way.y + a.x) inside = !inside;
   }
-  return true;
+  return inside;
 }
 float metres(float d) { return ${(2 * FAR * NEAR).toFixed(1)} / (${(FAR + NEAR).toFixed(1)} - (d * 2.0 - 1.0) * ${(FAR - NEAR).toFixed(1)}); }
 /** How much a picture knows about this spot: little if something stood in front of it there. */
@@ -213,7 +217,7 @@ function ball() {
 export type Bender = ReturnType<typeof createBender>;
 
 /** crop: the part of the full-size picture, from its middle, that the picture files cover. */
-export function createBender(canvas: HTMLCanvasElement, shape: Shape, cropWidth: number, tower: Point[]) {
+export function createBender(canvas: HTMLCanvasElement, shape: Shape, cropWidth: number, body: { corners: Point[]; reach: number } | null) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' })!;
   if (!gl) throw new Error('WebGL 2 is not supported');
 
@@ -388,7 +392,11 @@ export function createBender(canvas: HTMLCanvasElement, shape: Shape, cropWidth:
         return [1 / width, 1 / depthHeight(width)];
       });
       gl.uniform2fv(main.at('texel'), texels);
-      gl.uniform2fv(main.at('tower'), tower.flat());
+      if (body) {
+        gl.uniform2fv(main.at('tower'), body.corners.flat());
+        gl.uniform1i(main.at('corners'), body.corners.length);
+        gl.uniform1f(main.at('reach'), body.reach);
+      }
       gl.uniform4f(main.at('floorBand'), mark.low, mark.high, mark.glow, mark.dim);
       gl.uniform1i(main.at('hasLit'), mark.lit ? 1 : 0);
       const w = 2 * WIDTH * scale;

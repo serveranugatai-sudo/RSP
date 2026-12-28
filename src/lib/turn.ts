@@ -1,19 +1,21 @@
 import { createBender, loadShape, type Bender, type Source } from './bend';
-import { HEIGHT, SMALL_WIDTH, WIDTH, clubCamera, contains, project, skyCamera, towerCamera, type Camera, type Point } from './camera';
+import blocks from './blocks.json';
+import { HEIGHT, SMALL_WIDTH, WIDTH, blockCamera, contains, dot, project, skyCamera, towerCamera, type Camera, type Point, type Vector } from './camera';
 import { blendAt, HOURS, type Hour } from './day';
 import settings from './turn.json';
 import views from './views.json';
 
 /**
- * A view that turns when dragged or scrolled: the tower, the club house, or the whole site from the air.
+ * A view that turns when dragged or scrolled: a block, the club house, or the whole site from the air.
  * Finished pictures exist every few degrees; bend.ts draws the angles in between, so the
- * turn is continuous and may come to rest anywhere.
+ * turn is continuous. Block F may come to rest anywhere; Blocks A to E settle on the nearest picture.
  */
 /** Where pictures live: one folder for every hour, and one for the lit rooms. */
 export type Look = Hour | 'glow';
 
 export interface TurnOptions<Target> {
-  scene: 'tower' | 'sky' | 'club';
+  /** The whole site, or the id of what stands in the middle. */
+  scene: 'sky' | 'Club' | Tall;
   /** The moment of the day to start with; see day.ts. */
   moment: number;
   canvas: HTMLCanvasElement;
@@ -49,59 +51,92 @@ export interface Turn {
   destroy(): void;
 }
 
-const { tower } = settings;
-const SCENES = {
-  /** every: how many steps apart the finished pictures are. */
-  tower: { frames: settings.frames, camera: towerCamera, row: (frame: number) => frame, every: settings.every },
-  // In the shape file, the views round the tower are followed by the one from the air, then the club house.
-  sky: { frames: views.sky.frames, camera: skyCamera, row: () => settings.frames, every: 1 },
-  club: { frames: views.blocks.Club.frames, camera: clubCamera, row: (frame: number) => settings.frames + 1 + frame, every: 1 },
+/** A block with floors to choose from: its outer walls, and how its storeys stack. */
+interface Body {
+  corners: Point[]; // Anticlockwise.
+  firstFloor: number;
+  floorHeight: number;
+  floors: number;
+  reach: number;
+}
+export type Tall = 'F' | keyof typeof blocks;
+export const BODIES = { ...blocks, F: settings.tower } as unknown as Record<Tall, Body>;
+export const isTall = (id: string | null): id is Tall => !!id && id in BODIES;
+
+interface Scene {
+  frames: number;
+  camera(position: number): Camera;
+  /** Which column of the shape file's hidden list belongs to a picture. */
+  row(frame: number): number;
+  /** How many steps apart the finished pictures are. */
+  every: number;
+  shape: string;
+}
+// Each of the first three shape files lists the views round Block F, then the one from the air, then the club house.
+const SCENES: Record<TurnOptions<unknown>['scene'], Scene> = {
+  F: { frames: settings.frames, camera: towerCamera, row: (frame) => frame, every: settings.every, shape: 'shape' },
+  sky: { frames: views.sky.frames, camera: skyCamera, row: () => settings.frames, every: 1, shape: 'shape-sky' },
+  Club: { frames: views.blocks.Club.frames, camera: (at) => blockCamera('Club', at), row: (frame) => settings.frames + 1 + frame, every: 1, shape: 'shape-club' },
+  // Blocks A to E share one, their views in that order.
+  ...(Object.fromEntries(
+    Object.keys(blocks).map((id, i) => {
+      const { frames } = views.blocks[id as keyof typeof blocks];
+      return [id, { frames, camera: (at: number) => blockCamera(id, at), row: (frame: number) => i * frames + frame, every: 1, shape: 'shape-blocks' }];
+    }),
+  ) as Record<keyof typeof blocks, Scene>),
 };
 
 export const pictureUrl = (look: Look, small: boolean, name: string) => `/views/${look}/${small ? 'small' : 'large'}/${name}`;
 
-export const imageUrl = (look: Look, frame: number, small: boolean) => pictureUrl(look, small, `${String(frame).padStart(2, '0')}.webp`);
-
-const skyUrl = (look: Look, frame: number, small: boolean) =>
-  pictureUrl(look, small, frame ? `sky-${String(frame).padStart(2, '0')}.webp` : 'sky.webp');
-
-const clubUrl = (look: Look, frame: number, small: boolean) =>
-  pictureUrl(look, small, frame ? `club-${String(frame).padStart(2, '0')}.webp` : 'Club.webp');
-
-const URLS = { tower: imageUrl, sky: skyUrl, club: clubUrl };
+/** A picture of a turn; the first one also serves as the still picture of its place. */
+export function viewUrl(look: Look, scene: TurnOptions<unknown>['scene'], frame: number, small: boolean) {
+  const number = String(frame).padStart(2, '0');
+  return pictureUrl(look, small, scene === 'F' ? `${number}.webp` : frame ? `${scene.toLowerCase()}-${number}.webp` : `${scene}.webp`);
+}
 
 /** The sides of a floor that face the camera, as outlines in full-size picture pixels. */
-function floorSides(camera: Camera, floor: number): Point[][] {
-  const [low, high] = floorHeights(floor);
-  const corners = tower.corners as Point[]; // Anticlockwise from the south-west.
-  return corners.flatMap((a, i) => {
-    const b = corners[(i + 1) % 4];
+function floorSides(camera: Camera, body: Body, floor: number) {
+  const [low, high] = floorHeights(body, floor);
+  return body.corners.flatMap((a, i) => {
+    const b = body.corners[(i + 1) % body.corners.length];
     const outside = (b[0] - a[0]) * (camera.eye[1] - a[1]) < (b[1] - a[1]) * (camera.eye[0] - a[0]);
     if (!outside) return [];
-    return [[project(camera, [...a, low]), project(camera, [...b, low]), project(camera, [...b, high]), project(camera, [...a, high])]];
+    const points = [project(camera, [...a, low]), project(camera, [...b, low]), project(camera, [...b, high]), project(camera, [...a, high])];
+    return [{ a, b, points }];
   });
 }
 
-function floorHeights(floor: number): [number, number] {
-  const low = tower.firstFloor + (floor - 1) * tower.floorHeight;
-  return [low, low + tower.floorHeight];
+function floorHeights(body: Body, floor: number): [number, number] {
+  const low = body.firstFloor + (floor - 1) * body.floorHeight;
+  return [low, low + body.floorHeight];
 }
 
-export function floorAt(camera: Camera, x: number, y: number, floors: number) {
-  for (let floor = 1; floor <= floors; floor++) {
-    if (floorSides(camera, floor).some((side) => contains(side, x, y))) return floor;
+/** The floor at a point of the picture. An L-shaped block has walls behind other walls, so the nearest one counts. */
+export function floorAt(camera: Camera, id: Tall, x: number, y: number) {
+  const body = BODIES[id];
+  const [side, rise] = [(x / WIDTH - 0.5) / camera.lens, ((HEIGHT / 2 - y) / WIDTH - camera.shift) / camera.lens];
+  const way = camera.forward.map((f, i) => f + camera.right[i] * side + camera.up[i] * rise) as Vector;
+  let found: number | null = null;
+  let nearest = Infinity;
+  for (let floor = 1; floor <= body.floors; floor++) {
+    for (const { a, b, points } of floorSides(camera, body, floor)) {
+      if (!contains(points, x, y)) continue;
+      const across: Vector = [b[1] - a[1], a[0] - b[0], 0];
+      const distance = dot([a[0] - camera.eye[0], a[1] - camera.eye[1], 0], across) / dot(way, across);
+      if (distance < nearest) [found, nearest] = [floor, distance];
+    }
   }
-  return null;
+  return found;
 }
 
-/** The outline of a flat on its floor, along the outer walls it has on the side facing the camera; empty from behind. */
+/** The outline of a flat on its floor of Block F, along the outer walls it has on the side facing the camera; empty from behind. */
 export function flatOutline(camera: Camera, floor: number, walls: Point[]): Point[] {
   const seen = walls.slice(1).map((b, i) => {
     const a = walls[i];
     return (b[0] - a[0]) * (camera.eye[1] - a[1]) < (b[1] - a[1]) * (camera.eye[0] - a[0]);
   });
   const shown = walls.filter((_, i) => seen[i - 1] || seen[i]);
-  const [low, high] = floorHeights(floor);
+  const [low, high] = floorHeights(BODIES.F, floor);
   return [...shown.map((p) => project(camera, [...p, low])), ...shown.toReversed().map((p) => project(camera, [...p, high]))];
 }
 
@@ -117,7 +152,9 @@ const AS_IS = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' } as cons
 
 export function createTurn<Target>(options: TurnOptions<Target>): Turn {
   const { canvas, small, reducedMotion, scene } = options;
-  const { frames, camera: cameraAt, row, every } = SCENES[scene];
+  const { frames, camera: cameraAt, row, every, shape: shapeName } = SCENES[scene];
+  const body = isTall(scene) ? BODIES[scene] : null;
+  const settles = body !== null && scene !== 'F';
   const wrap = (n: number) => ((n % frames) + frames) % frames;
   const cropWidth = small ? SMALL_WIDTH : WIDTH;
   const litEvery = settings.litEvery;
@@ -127,7 +164,7 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
   let aim = moment;
   /** Where the sun's next small step goes; its pictures are needed before it can be taken. */
   let ahead = moment;
-  const urlOf = (time: Look, frame: number) => URLS[scene](time, frame, small);
+  const urlOf = (time: Look, frame: number) => viewUrl(time, scene, frame, small);
   /** The hours that make up a moment: one, or two to blend. */
   function hoursAt(at: number): Hour[] {
     const { from, to, share } = blendAt(at);
@@ -391,18 +428,18 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
     const camera = cameraAt(seen);
 
     let lit: (Source & { used: number }) | null = null;
-    if (scene === 'tower' && lastMarked && glow > 0) {
+    if (body && lastMarked && glow > 0) {
       const frame = wrap(Math.round(seen / litEvery) * litEvery);
       lit = sources.get(urlOf('glow', frame)) ?? null;
       if (lit) lit.used = clock;
       else if (still) void bring(frame, 'glow');
     }
-    const [low, high] = lastMarked ? floorHeights(lastMarked) : [0, 0];
+    const [low, high] = body && lastMarked ? floorHeights(body, lastMarked) : [0, 0];
     bender.draw(camera, a, b, between * between * (3 - 2 * between), later, (layout.scale * canvas.width) / canvas.clientWidth, { low, high, glow, dim, lit });
 
     options.onMove?.(camera);
-    if (lastMarked && glow > 0 && options.onLabel) {
-      const points = floorSides(camera, lastMarked).flat().map(toCanvas);
+    if (body && lastMarked && glow > 0 && options.onLabel) {
+      const points = floorSides(camera, body, lastMarked).flatMap((side) => side.points).map(toCanvas);
       const right = Math.max(...points.map(([x]) => x));
       const edge = points.filter(([x]) => right - x < 1);
       options.onLabel(right, edge.reduce((sum, [, y]) => sum + y, 0) / edge.length);
@@ -431,6 +468,12 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
         position = goal;
         speed = 0;
       } else moving = true;
+    }
+
+    // Blocks A to E have a view every ten degrees, and thin things tear halfway, so a stopped turn glides on to a true view.
+    if (settles && !pressed && !moving && position !== Math.round(position)) {
+      head(Math.round(position), 3.5);
+      moving = true;
     }
 
     const marked = hovered ?? selected;
@@ -525,6 +568,7 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
   on('pointerup', (e) => {
     const press = pressed;
     pressed = null;
+    wake();
     if (!press) return;
     if (press.moved) {
       // A flick glides on and slows down gently; a slow release stops where it is.
@@ -538,7 +582,10 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
     const target = targetAt(e);
     if (target) options.onSelect(target);
   });
-  on('pointercancel', () => (pressed = null));
+  on('pointercancel', () => {
+    pressed = null;
+    wake();
+  });
   on('pointerleave', () => !pressed && options.onHover(null));
   canvas.addEventListener(
     'wheel',
@@ -568,12 +615,12 @@ export function createTurn<Target>(options: TurnOptions<Target>): Turn {
   });
   on('webglcontextrestored' as keyof HTMLElementEventMap, () => void begin());
 
-  const begin = () => loadShape(scene === 'club' ? 'shape-club' : 'shape')
+  const begin = () => loadShape(shapeName)
     .then(async (shape) => {
       const first = wrap(Math.round(position / every) * every);
       if (!(await Promise.all(hoursAt(moment).map((hour) => bring(first, hour)))).every(Boolean)) throw new Error('First picture is missing');
       if (destroyed) return;
-      bender = createBender(canvas, shape, cropWidth, tower.corners as Point[]);
+      bender = createBender(canvas, shape, cropWidth, body);
       while (decoded.size) upload();
       requested = '';
       observer.observe(canvas);

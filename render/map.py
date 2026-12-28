@@ -1,6 +1,7 @@
 """Draws the site map and two dimension sheets from the same numbers the 3D model is built from.
 
-    python render/map.py OUT_FOLDER       writes site-map.html, sizes-site.html, sizes-block-f.html
+    python render/map.py OUT_FOLDER       writes site-map.html, sizes-site.html, sizes-block-f.html,
+                                          and src/lib/grounds.json for the small maps on the website
 
 Needs numpy (Blender's own python has it). Open the pages in a browser, or print them from it.
 """
@@ -52,12 +53,36 @@ BREAKERS = [[g(*p) for p in pair] for pair in around.BREAKERS] + [
 OUT = {n: [g(*p) for p in points] for n, points in {  # Pixels on the old plan, as in model/site.ts.
     "A": ((112, 290), (290, 262), (305, 352), (118, 383)), "B": ((306, 284), (460, 220), (478, 275), (395, 315), (318, 345)),
     "C": ((445, 122), (595, 70), (608, 135), (528, 160), (538, 255), (495, 270)), "D": ((722, 210), (845, 178), (860, 235), (745, 270)),
-    "E": ((628, 165), (690, 160), (705, 295), (580, 320), (575, 262), (640, 250))}.items()}
-SITE = [*roads.DRIVE_WALL, (-85, 9.5), (-88.1, 21.7), (-86, 40), (-81.5, 56.0), (-79.5, 62.5), (-71.6, 64.6), (-69.9, 58.6), *(g(*p) for p in ((632, 47), (653, 135), (707, 124), (724, 203))),
+    "E": ((628, 165), (690, 160), (705, 295), (567, 322.6), (562, 264.4), (640, 250))}.items()}
+SITE = [*roads.DRIVE_WALL, g(464, 79), g(470, 88), g(557, 63.5), g(577.6, 11.3), (-79.5, 62.5), (-71.6, 64.6), (-69.9, 58.6), *(g(*p) for p in ((632, 47), (653, 135), (707, 124), (724, 203))),
         (-26.4, 79.9), (-6.4, 73.0), (-6.4, 69.8), (-9.2, 50.4), (-16.1, 25.0), (-9.8, 21.4), (-9.3, lane.edge(-9.3)), (30, lane.edge(30)), (30.6, 14.8), (35.3, 12.5), (36, 6), (36.6, -1.5), (34.9, -8.5), (32.4, -17.6),
-        (-32.2, -17.6), (-32.0, -0.6), (-43.4, 9.2), (-51.4, 3.8), (-56.4, -12.2), (-61.4, -31.6), (-81.5, -72.5), (-86.6, -80.6), (-101.0, -73.4)]
-OUT["A"] = blocka.A  # From the photos at gate 1.
-GATES = {"1": roads.GATE_1, "2": (-87.5, 14.7), "3": (-78.9, 59.8)}
+        (-32.2, -17.6), (-32.0, -0.6), (-43.4, 9.2), *walls.LINES["south"][6::-1], roads.moved(-101.0, -73.4, True)]
+OUT["A"], OUT["B"], OUT["C"] = blocka.A, blocka.B, blocka.C  # As built from the photos of 27 and 28 December.
+BACK_DRIVE = [[g(577.6, 11.3), g(557, 63.5)], [g(557, 63.5), g(470, 88)]]  # The wall from gate 3 to the bend by gate 2.
+WASTE = [g(*p) for p in ((527, 280), (529, 303), (510.6, 304.6), (508.6, 281.6))]
+E_RAMP = [g(*around.lane_side(u - gate3.LONGER, v)) for u, v in ((-1.4, 5.5), (0.6, 5.5), (0.6, 9.8), (-1.4, 9.8))]
+E_PLANTERS = [[g(*around.lane_side(u - gate3.LONGER, v)) for u, v in ((-1.4, a), (0.3, a), (0.3, b), (-1.4, b))] for a, b in ((-0.3, 5.3), (9.95, 11.3))]
+
+
+def beside(line, towards, near_, far_):
+    """A strip along a line, from near_ to far_ metres off it on the side of the point `towards`."""
+    (x1, y1), (x2, y2) = line
+    run = math.dist(*line)
+    nx, ny = -(y2 - y1) / run, (x2 - x1) / run
+    if (towards[0] - x1) * nx + (towards[1] - y1) * ny < 0:
+        nx, ny = -nx, -ny
+    return [(x + nx * d, y + ny * d) for (x, y), d in ((line[0], near_), (line[1], near_), (line[1], far_), (line[0], far_))]
+
+
+def pillars(outline):
+    """Where the pillars of the open parking stand, just inside the walls."""
+    spots, (mx, my) = [], (sum(p[0] for p in outline) / len(outline), sum(p[1] for p in outline) / len(outline))
+    for a, b in zip(outline, outline[1:] + outline[:1]):
+        run = math.dist(a, b)
+        bays = max(1, round(run / 4.4))
+        spots += [(a[0] + (b[0] - a[0]) * i / bays, a[1] + (b[1] - a[1]) * i / bays) for i in range(bays)]
+    return [(x + (mx - x) * 0.05, y + (my - y) * 0.05) for x, y in spots]
+GATES = {"1": roads.GATE_1, "2": roads.GATE_2, "3": (-78.9, 59.8)}
 
 
 def nearest(a, b):
@@ -182,12 +207,25 @@ def base(s, detail=False):
         for n in "DE":
             s.area(OUT[n], "tower")
         s.area([g(*p) for p in ((466.5, 186), (530.5, 186), (532.8, 207), (473.7, 207))], "way")
-        s.area([g(*p) for p in ((577, 185), (597, 185), (597, 250), (577, 251))], "lawn")
+        s.area([g(*p) for p in ((578.3, 184.5), (611.8, 184.5), (611.8, 231), (600, 231), (600, 252), (578.3, 252))], "hedge")  # The garden: hedges round a lawn.
+        for piece in around.LAWN:
+            s.area([g(*p) for p in piece], "lawn")
+        for piece in around.COURT:
+            s.area([g(*p) for p in piece], "court")
         s.area(around.basement(), "ramp")
-        s.area([g(*p) for p in ((506, 286), (526, 284), (527.5, 298.5), (507.5, 300.5))], "service")
-        s.words(g(517, 293), "Cottage", "small", 0, 34)
+        s.area([g(*p) for p in ((556.8, 186), (560.2, 186), (560.2, 262), (556.8, 262))], "hedge")  # In one line with Block E's end.
+        for p in pillars(OUT["C"]):  # Block C stands on open parking on every side.
+            s.dot(p, 0.42, "pillar")
+        s.area(WASTE, "service")
+        s.words(middle(WASTE), "Waste house", "small halo", 0, 40)
+        s.area(E_RAMP, "ramp")
+        for bed in E_PLANTERS:
+            s.area(bed, "hedge")
+        for line in BACK_DRIVE:
+            s.line(line, "wall")
+            s.area(beside(line, (-70, 35), 0.2, 1.0), "hedge")
         s.area(TEMPLE, "temple")
-        s.line([p for p in roads.BANK if p[0] > -112 and p[1] < 10 and p[1] > -52], "wall")
+        s.line(roads.DRIVE_WALL, "wall")
         for line in walls.LINES.values():
             s.line(line, "wall")
         for line in (around.COURT_WALL, around.PASSAGE_WALL, around.NOOK_WALL):
@@ -219,9 +257,9 @@ text{font:500 20px Barlow;fill:#22303c;text-anchor:middle}.small{font-size:17px}
 .block{font:600 30px Condensed;fill:#fff}.way-name{font-size:17px;fill:#fff}.gate{font-weight:700;font-size:19px;fill:#fff}
 .line{fill:none;stroke-linejoin:round;stroke-linecap:round}
 .road{stroke:#b9b6ad}.street{stroke:#cdc9bf}.paved-line{stroke:#d9d3c5}.paved{fill:#d9d3c5}.bank{fill:#c9bda6}.water{fill:#8fbfd0}
-.bays{fill:#cf9a7d}.mark{stroke:#f4efe4;stroke-width:1.5}.play{fill:#e3b768}.service{fill:#a39c90}.garden{fill:#c5cf9f}.lawn{fill:#9dbb77}
+.bays{fill:#cf9a7d}.mark{stroke:#f4efe4;stroke-width:1.5}.play{fill:#e3b768}.service{fill:#a39c90}.garden{fill:#c5cf9f}.lawn{fill:#9dbb77}.hedge{fill:#6f9455}.pillar{fill:#f4efe4}
 .deck{fill:#e9e0cd}.pool{fill:#4aa7c4}.club{fill:#a8532f}.ramp{fill:#8b8f92}.tower{fill:#20384d}.way{fill:#5d7488}.lobby{fill:#e8c27a}.older{fill:#7d7466}
-.temple{fill:#d9772b}.wall{stroke:#6b5745;stroke-width:3.5}.tree{fill:#6f9455}.breaker{stroke:#22242a;stroke-width:9;stroke-linecap:butt}.breaker.gold{stroke:#f0b71c;stroke-width:6;stroke-dasharray:7 7}.ghost{stroke:#20384d;stroke-width:2;stroke-dasharray:7 6}
+.temple{fill:#d9772b}.court{fill:#b9bdc0}.wall{stroke:#6b5745;stroke-width:3.5}.tree{fill:#6f9455}.breaker{stroke:#22242a;stroke-width:9;stroke-linecap:butt}.breaker.gold{stroke:#f0b71c;stroke-width:6;stroke-dasharray:7 7}.ghost{stroke:#20384d;stroke-width:2;stroke-dasharray:7 6}
 .arrow{fill:#a8532f}.rule{fill:#22303c}.rule.pale{fill:#c9c2b2}.pin{fill:#a8532f}
 .size{fill:none;stroke-width:2.4}.reach{fill:none;stroke:#7c8790;stroke-width:1}.size.map{stroke:#0b6b4f}.size.photo{stroke:#b3431c}.size.guess{stroke:#7a3fa0}.size.told{stroke:#1f5fa8}
 .tag{stroke:#fff;stroke-width:1.5}.tag.map{fill:#0b6b4f}.tag.photo{fill:#b3431c}.tag.guess{fill:#7a3fa0}.tag.told{fill:#1f5fa8}.tagno{fill:#fff;opacity:.75;font-size:15px;font-weight:500}.tagm{fill:#fff;font-weight:700;font-size:18px}
@@ -272,21 +310,22 @@ s.words(f(-9, 0), "Block F", "block", 0, 0, 50)
 s.words(middle(CLUB), "Club\nhouse", "block", 0, -6)
 gates(s)
 for p, text, dx, dy in (((-112, -5), "Lake", 0, 0), (middle(POOL), "Pool", 0, 7), (middle(PLAY), "Play and\nsitting area", 0, -4),
-                        (middle(PLANT), "Water plant", -40, 50), (middle(LAWN), "Lawn", 0, 4), (middle(TEMPLE), "Temple", 0, 40),
+                        (middle(PLANT), "Water plant", -40, 50), (middle(LAWN), "Lawn", 0, 4), (middle(TEMPLE), "Temple", 0, 7),
                         (GATES["3"], "Gate 3, main entrance", 0, -32), (GATES["2"], "Gate 2", -62, 7), (GATES["1"], "Gate 1", 66, 7), ((46, -15.5), "Garden plot", 0, 0),
+                        ((g(515, 66)), "Drive to Gate 2", 0, 0), (middle(around.basement()), "Down to\nthe basement", -58, -6), (g(593, 214), "Garden", 0, 6),
                         ((-12, 11), "North lane", 0, 0), ((0, -13.5), "South drive", 0, 0)):
     s.words(p, text, "place halo", dx, dy)
 for x, text in ((-16.75, "Driveway 1"), (-2.3, "Driveway 2")):
     s.words(f(x, 0), text, "way-name", 6, 5, -44)
 s.words((-150, -56), "Pragati Path", "place", 0, 0, 83)
 s.north(2040, 1130, 70)
-s.ruler(330, 1735, 32)
-key = "".join(f'<div><i style="background:{c}"></i>{t}</div>' for c, t in (("#20384d", "Blocks D, E and F"), ("#5d7488", "Driveways under Block F"), ("#e8c27a", "Block F lobby"), ("#a8532f", "Club house"), ("#7d7466", "Blocks A, B and C"),
-                                                                       ("#cf9a7d", "Red brick parking"), ("#8b8f92", "Ramp to the basement"), ("#6b5745;height:4px", "Boundary wall"), ("repeating-linear-gradient(90deg,#f0b71c 0 6px,#22242a 6px 12px);height:8px", "Speed breaker")))
-page("site-map", "Site map", s, f'''<div style="position:absolute;left:330px;top:1250px;width:640px"><h1>Gauri Savitri Heritage</h1><h2 style="margin-top:10px">Site map, revised 27 December 2026</h2>
-<p style="margin-top:16px">Changed since the old plan: the Club house and pool stand off the end of Block F, Block F's front steps back after the lobby porch, and the building once planned beside the parking is not there.</p>
+s.ruler(330, 1745, 32)
+key = "".join(f'<div><i style="background:{c}"></i>{t}</div>' for c, t in (("#20384d", "Blocks D, E and F"), ("#5d7488", "Driveways under Block F"), ("#e8c27a", "Block F lobby"), ("#a8532f", "Club house"), ("#7d7466", "Blocks A, B and C (dots: C's parking pillars)"),
+                                                                       ("#cf9a7d", "Red brick parking"), ("#8b8f92", "Ramps"), ("#6f9455", "Hedges and planters"), ("#6b5745;height:4px", "Boundary wall"), ("repeating-linear-gradient(90deg,#f0b71c 0 6px,#22242a 6px 12px);height:8px", "Speed breaker")))
+page("site-map", "Site map", s, f'''<div style="position:absolute;left:330px;top:1250px;width:640px"><h1>Gauri Savitri Heritage</h1><h2 style="margin-top:10px">Site map, revised 28 December 2026</h2>
+<p style="margin-top:16px">Changed today, from the full site plan: Blocks A, B and C, the curve of the drive and the lake now follow it, so Block B bends round the lake. Kept from your photos, because you said the plan is wrong there: Block C’s side towards the temple, the parking, Block E’s corner and the ground behind the Club house.</p>
 <p style="margin-top:14px;font-size:16px">Traced from the old plan, satellite picture and photos; not a survey. Roads and lake: map data © OpenStreetMap contributors.</p></div>
-<div class="key" style="left:330px;top:1555px;font-size:18px;grid-template-columns:auto auto;column-gap:36px">{key}</div>''')
+<div class="key" style="left:330px;top:1585px;font-size:18px;grid-template-columns:auto auto;column-gap:36px">{key}</div>''')
 
 # ---------------------------------------------------------------- sizes of the whole site
 s = Sheet(2140, 1800, 11, plan, (-129, -110))
@@ -299,19 +338,26 @@ gates(s)
 A, B, C, D, E = (OUT[n] for n in "ABCDE")
 s.size("Block A, long side", A[0], A[1], "map", 26)
 s.size("Block A, end", A[3], A[0], "map", 24)
-s.size("Block B, long side", B[0], B[1], "map", 24)
-s.size("Block B, end by Block C", B[1], B[2], "map", -26)
+s.size("Block B, lake side before the bend", B[0], B[1], "map", 24)
+s.size("Block B, lake side after the bend", B[1], B[2], "map", -26)
 s.size("Block C, side facing the back lane", C[0], C[1], "map", 26)
-s.size("Block C, end by Block B", C[5], C[0], "map", 24, t=0.7)
+s.size("Block C, side facing Block B", C[5], C[0], "map", 24, t=0.7)
 s.size("Block D, long side", D[0], D[1], "map", 24)
 s.size("Block D, far end", D[1], D[2], "map", 26)
 front, lane_side, flank = [g(*p) for p in around.E_FRONT], [g(*p) for p in around.E_LANE], [g(*p) for p in around.E_FLANK]
 s.size("Block E, side facing Block F", *lane_side, "map", -24)
 s.size("Block E, side facing Block D", *flank, "map", -26, t=0.42)
-s.size("Block E, front facing Gate 3", *front, "map", 0)
+s.size("Block E, front facing Gate 3", *front, "map", 0, t=0.5)
+s.size("Block C, end facing the waste house", C[4], C[5], "map", 24)
+s.size("Drive behind Block C, from the hedge to its pillars", *nearest([beside(BACK_DRIVE[0], (-70, 35), 0.2, 1.0)[3], beside(BACK_DRIVE[0], (-70, 35), 0.2, 1.0)[2]], C), "photo", 0)
+s.size("Ramp down to the basement, width", around.basement()[3], around.basement()[2], "map", 22)
+s.size("Garden with its hedges, length", g(581.3, 184.5), g(581.3, 252), "photo", 0, t=0.6)
+s.size("Garden with its hedges, width", g(578.3, 184.5), g(611.8, 184.5), "photo", 52)
+s.size("Drive between Block C and the parking wall", *nearest([g(556.8, 186), g(556.8, 262)], C), "photo", 0)
+s.size("Between the waste house and Block E", *nearest([WASTE[0], WASTE[1]], E), "photo", 0)
 s.size("Gate 3, opening", g(596, -4), g(634, -4), "photo", 0, 7.6)
 s.size("Way in from Gate 3, from the hedge to Block C", g(607, 134), g(647, 126), "photo", 0, 8.0)
-s.size("Its speed breaker, less than half the way", *(g(*p) for p in around.BREAKERS[0]), "photo", 30)
+s.size("Its speed breaker, less than half the way", *(g(*p) for p in around.BREAKERS[0]), "photo", -34)
 s.size("Turn by the mirror, narrowest clear width", *nearest([g(707, 124)], flank), "photo", 0, 3.2)
 s.size("Lane between Blocks E and D", *nearest(D, flank), "map", 0, t=0.5)
 s.size("From Block E to Block F", *nearest(E, F), "map", 0)
@@ -319,10 +365,10 @@ s.size("From Block B to Block C", *nearest(B, C), "map", 0)
 s.size("Block F, longest side", f(-24, -11), f(24, -11), "map", -60)
 s.size("From Block F to the Club house", f(24, 3.4), nearest([f(24, 3.4)], CLUB)[1], "photo", 0, t=0.4)
 s.north(2040, 1130, 70)
-s.ruler(330, 1735, 32)
+s.ruler(330, 1745, 32)
 page("sizes-site", "Sizes: whole site", s, f'''<div style="position:absolute;left:330px;top:1210px;width:640px"><h1>Sizes: whole site</h1>
 <p style="margin-top:14px">Metres, as built in the 3D model. Tell me the number of any line that is wrong and the real size, for example “14 is 4.5 m”.</p></div>{KEY.format("left:330px;top:1380px").split("<div><i style=\"background:#7a3fa0")[0].replace('<div><i style="background:#1f5fa8"></i>Given by you</div>', "")}</div>
-<p style="position:absolute;left:330px;top:1500px;width:600px;font-size:18px"><b>Heights in the model:</b> A 24 m, B 27 m, C 24 m, D 23 m, E 36 m, F 44 m, Club house 16.5 m. A and B look about equal in your photos, so please check those two.</p>
+<p style="position:absolute;left:330px;top:1500px;width:600px;font-size:18px"><b>Heights in the model:</b> A 22 m, B 25 m, C 25 m, D 25 m, E 36 m, F 44 m, Club house 16.5 m. Floors above the parking: A 5, B 6, C 6, D 6, E 10. Please check those counts.</p>
 <p style="position:absolute;left:330px;top:1640px;width:640px;font-size:16px">Not a survey. Roads and lake: map data © OpenStreetMap contributors.</p>''' + table(s, 2170, 60, 520), 2750)
 
 # ---------------------------------------------------------------- sizes round Block F and the Club house
@@ -366,3 +412,8 @@ half = 14
 page("sizes-block-f", "Sizes: Block F and Club house", s, f'''<div style="position:absolute;left:70px;top:1290px;width:700px"><h1>Sizes: Block F and Club house</h1>
 <p style="margin-top:14px">Metres, as built in the 3D model. Tell me the number of any line that is wrong and the real size, for example “5 is 4 m”.</p></div>{KEY.format("left:70px;top:1450px")}
 <p style="position:absolute;left:70px;top:1605px;width:560px;font-size:16px">Not a survey. Drawn along Block F, so it is turned compared with the site map.</p>''' + table(s, 860, 1290, 610, 0, half) + table(s, 1520, 1290, 610, half), 2200, 1810)
+
+# ---------------------------------------------------------------- the small maps on the website
+short = lambda points: [[round(x, 1), round(y, 1)] for x, y in points]
+json.dump({"site": short(SITE), "temple": short(TEMPLE), "ramp": short(around.basement()), "pool": short(POOL), "gates": {n: short([GATES[n]])[0] for n in "23"}},
+          open(os.path.join(here, "..", "src", "lib", "grounds.json"), "w", encoding="utf8", newline="\n"))

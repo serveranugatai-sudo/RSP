@@ -10,9 +10,10 @@
   import GroundMap from './GroundMap.svelte';
   import TimeBar from './TimeBar.svelte';
 
-  /** Where the walk ends: the lifts go up to the flat you can step into. */
-  const LIFTS = stops[stops.length - 1].id;
+  /** The lifts go up to the flat you can step into, and to the roof. */
+  const [LIFTS, ROOF] = ['lifts', 'roof'];
   const UP: Spot = [18.2, 5];
+  const TOP: Spot = [16.9, 5];
   const flatPath = `/flat/${flat.id}/`;
   const LIGHT = 'That time of day';
 
@@ -39,8 +40,11 @@
 
   /** Arrows on the ground towards the stops you can walk to. */
   const arrows = $derived.by(() => {
-    const ways = waysFrom(current).map((to) => ({ to, name: stopOf(to)!.name, turn: headingTo(stop.at, stopOf(to)!.at), away: Math.min(distance(stop.at, stopOf(to)!.at), 6), up: -1 }));
-    if (current === LIFTS) ways.push({ to: '', name: `Up to Flat ${flat.id}`, turn: headingTo(stop.at, UP), away: distance(stop.at, UP), up: -0.2 });
+    const ways = waysFrom(current).map((to) => {
+      const at = to === ROOF ? TOP : stopOf(to)!.at;
+      return { to, name: stopOf(to)!.name, turn: headingTo(stop.at, at), away: Math.min(distance(stop.at, at), 6), up: to === ROOF ? 0.3 : -1 };
+    });
+    if (current === LIFTS) ways.push({ to: '', name: `Up to Flat ${flat.id}`, turn: headingTo(stop.at, UP), away: distance(stop.at, UP), up: -0.3 });
     return ways.flatMap(({ to, name, turn, away, up }) => {
       // The spot in the camera's own directions: right, up and forward.
       const [x, z] = [Math.sin(turn - view.heading) * away, Math.cos(turn - view.heading) * away];
@@ -62,7 +66,7 @@
     if (ready && to === current) return void (opening = null);
     const [from, goal] = [stop, stopOf(to)!];
     opening = to;
-    const near = ready && waysFrom(from.id).includes(to);
+    const near = ready && waysFrom(from.id).includes(to) && ![from.id, to].includes(ROOF); // The lift has no view.
     const ok = await walk!.enter(to, headingTo(goal.at, goal.look), near ? headingTo(from.at, goal.at) : undefined);
     if (opening !== to) return; // Someone chose another place meanwhile.
     opening = null;
@@ -194,8 +198,8 @@
     <div class="keys">
       <button type="button" class="key list" aria-expanded={listed} aria-controls="stops" onclick={() => (listed = !listed)}>Places<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>
     </div>
-    <a class="on" href={next ? path(next.id) : flatPath} onclick={(e) => next && follow(e, next.id)}>
-      <span>{next ? `Next: ${next.name}` : `Up to Flat ${flat.id}`}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+    <a class="on" href={next ? path(next.id) : '/'} onclick={(e) => next && follow(e, next.id)}>
+      <span>{next ? `Next: ${next.name}` : 'All blocks from the air'}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
     </a>
     <TimeBar {day} hidden={!started} onready={() => walk?.prepare([current], HOURS)} />
     <nav id="stops" class:listed aria-label="Places on the walk">
