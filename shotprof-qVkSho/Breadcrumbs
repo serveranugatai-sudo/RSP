@@ -1,0 +1,62 @@
+0:00:00 Startup
+0:00:00 Microsoft.DeleteProfileHelper.CleanUpEphemeralProfiles
+0:00:00 Microsoft.DeleteProfileHelper.CleanUpDeletedProfiles
+0:00:00 Microsoft.NewBrowser_Normal
+0:00:00 Microsoft.BrowserList.AddBrowser
+0:00:00 I Browser1 Insert active Tab1 at 0
+0:00:00 I Tab1 FinishNav1
+0:00:00 I Tab1 PageLoad
+0:00:00 I Tab1 StartNav9 #typed
+0:00:00 I Tab1 FinishNav9
+0:00:00 I Tab1 PageLoad
+0:00:00 I Tab1 StartNav10 #typed
+0:00:00 I Tab1 FinishNav10
+0:00:00 I Tab1 PageLoad
+0:00:03 I Tab1 StartNav11 #renderer-user #link
+0:00:03 I Tab1 FinishNav11
+0:00:03 I Tab1 PageLoad
+0:00:13 Widget Closed: StatusBubble
+0:00:14 Memory Pressure: Critical
+0:00:16 Memory Pressure: None
+0:01:09 I Tab1 StartNav12 #renderer-user #link
+0:01:09 I Tab1 FinishNav12
+0:01:09 I Tab1 PageLoad
+0:01:09 I Tab1 StartNav13 #typed
+0:01:09 I Tab1 StartNav14 #typed
+0:01:09 I Tab1 FinishNav13
+0:01:09 I Tab1 PageLoad
+0:01:09 I Tab1 FinishNav14
+0:01:09 I Tab1 PageLoad
+0:01:13 I Tab1 StartNav15 #typed
+0:01:13 I Tab1 StartNav16 #typed
+0:01:13 I Tab1 FinishNav15
+0:01:13 I Tab1 PageLoad
+0:01:13 I Tab1 FinishNav16
+0:01:13 I Tab1 PageLoad
+0:01:18 I Tab1 StartNav17 #typed
+0:01:18 I Tab1 StartNav18 #typed
+0:01:18 I Tab1 FinishNav17
+0:01:18 I Tab1 PageLoad
+0:01:18 I Tab1 FinishNav18
+0:01:18 I Tab1 PageLoad
+0:01:23 I Tab1 StartNav19 #typed
+0:01:23 I Tab1 StartNav20 #typed
+0:01:23 I Tab1 FinishNav19
+0:01:23 I Tab1 PageLoad
+0:01:23 I Tab1 FinishNav20
+0:01:23 I Tab1 PageLoad
+0:01:27 I Tab1 StartNav21 #typed
+0:01:27 I Tab1 StartNav22 #typed
+0:01:28 I Tab1 FinishNav21
+0:01:28 I Tab1 PageLoad
+0:01:28 I Tab1 FinishNav22
+0:01:28 I Tab1 PageLoad
+0:01:28 Memory Pressure: Moderate
+0:01:30 Memory Pressure: None
+0:01:32 I Tab1 StartNav23 #typed
+0:01:32 I Tab1 StartNav24 #typed
+0:01:32 I Tab1 FinishNav23
+0:01:32 I Tab1 PageLoad
+0:01:32 I Tab1 FinishNav24
+0:01:32 I Tab1 PageLoad
+0:01:36 Microsoft.Shutdown.ExitIgnoreUnloadHandlers
