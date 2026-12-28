@@ -74,8 +74,6 @@ interface Scene {
   every: number;
   shape: string;
 }
-/** Blocks whose pictures come from the model of 28 December's evening; the rest still wait for theirs. */
-const RENEWED = ['A', 'B', 'C', 'E'];
 // Each of the first three shape files lists the views round Block F, then the one from the air, then the club house.
 const SCENES: Record<TurnOptions<unknown>['scene'], Scene> = {
   F: { frames: settings.frames, camera: towerCamera, row: (frame) => frame, every: settings.every, shape: 'shape' },
@@ -85,7 +83,7 @@ const SCENES: Record<TurnOptions<unknown>['scene'], Scene> = {
   ...(Object.fromEntries(
     Object.keys(blocks).map((id, i) => {
       const { frames } = views.blocks[id as keyof typeof blocks];
-      return [id, { frames, camera: (at: number) => blockCamera(id, at), row: (frame: number) => i * frames + frame, every: 1, shape: RENEWED.includes(id) ? 'shape-blocks-new' : 'shape-blocks' }];
+      return [id, { frames, camera: (at: number) => blockCamera(id, at), row: (frame: number) => i * frames + frame, every: 1, shape: 'shape-blocks' }];
     }),
   ) as Record<keyof typeof blocks, Scene>),
 };

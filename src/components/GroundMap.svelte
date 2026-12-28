@@ -1,6 +1,6 @@
 <script lang="ts">
   import grounds from '../lib/grounds.json';
-  import places from '../lib/outlines.json';
+  import places from '../lib/places.json';
   import { stopOf, stops, ways } from '../lib/ground';
 
   /** The walk from above, north up, with a beam that shows where you stand and look. */
