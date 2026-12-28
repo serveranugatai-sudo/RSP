@@ -73,7 +73,7 @@ interface Scene {
   shape: string;
 }
 /** Blocks whose pictures come from the model of 28 December's evening; the rest still wait for theirs. */
-const RENEWED = ['B', 'C'];
+const RENEWED = ['A', 'B', 'C'];
 // Each of the first three shape files lists the views round Block F, then the one from the air, then the club house.
 const SCENES: Record<TurnOptions<unknown>['scene'], Scene> = {
   F: { frames: settings.frames, camera: towerCamera, row: (frame) => frame, every: settings.every, shape: 'shape' },
