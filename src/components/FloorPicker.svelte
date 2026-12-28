@@ -291,8 +291,8 @@
     });
   }
 
-  /** Only the club house has flights that match its pictures; elsewhere the view fades over. */
-  const flies = (id: string | null) => id === CLUB && !reducedMotion;
+  /** Block F and the club house have flights that match their pictures; elsewhere the view fades over. */
+  const flies = (id: string | null) => (id === TOWER || id === CLUB) && !reducedMotion;
 
   /** Moves the stage to a place: a flight to or from the sky, otherwise a fade. */
   async function travel(to: string | null) {
@@ -316,8 +316,12 @@
     const arriving = Promise.all([mix.from, ...(mix.share ? [mix.to] : [])].map((hour) => ready(still(to, small, hour))));
     if (flight) {
       if (from === null && sky && skyStatus === 'ready') await sky.home();
+      if (from === TOWER && turn && status === 'ready') await turn.home();
       if (from === CLUB && club && clubStatus === 'ready') await club.home();
       if (!current()) return;
+      // A view left mid-turn waits at the front, where the flight lands.
+      if (to === TOWER && status === 'ready') void turn?.home();
+      if (to === CLUB && clubStatus === 'ready') void club?.home();
       await play(filmUrl((to ?? from)!, to === null), current);
     }
     await arriving;
