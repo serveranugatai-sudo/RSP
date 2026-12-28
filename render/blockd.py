@@ -14,16 +14,6 @@ FLOORS, LOW, STOREY = 6, 3.0, 3.1
 ROOF = LOW + FLOORS * STOREY
 
 
-def on_front(x, y):
-    """Whether a window of Block D lies on a side that is built here."""
-    for a, b, most in ((LEFT, RIGHT, 99), (LEFT, FAR_LEFT, 99), (RIGHT, FAR_RIGHT, 2.4)):
-        (x1, y1), (x2, y2) = ground(*a), ground(*b)
-        run = math.hypot(x2 - x1, y2 - y1)
-        if abs((x - x1) * (y2 - y1) - (y - y1) * (x2 - x1)) / run < 0.4 and 0 < ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / run < min(run, most):
-            return True
-    return False
-
-
 class Edge:
     """A line between two plan points; `out` is measured away from Block D."""
 

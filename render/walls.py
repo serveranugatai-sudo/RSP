@@ -5,14 +5,17 @@ house and the lake stand in parking.py, clubhouse.py and roads.py.
 """
 import math
 
+from gate3 import ground
+from roads import moved
+
 LINES = {
-    # From gate 2 past Block C to gate 3.
-    "back lane": [(-85.2, 19.9), (-88.0, 30.5), (-82.2, 55.6)],
+    # From gate 2 to the bend; around.py has the wall from there past Block C to gate 3.
+    "back lane": [ground(470, 88), ground(464, 79)],
     # From the name wall at gate 3; around.py carries on past Block E's front to the lane, then round Block D.
     "gate 3": [(-71.4, 64.4), (-69.9, 58.6)],
     "north": [(-36.9, 54.7), (-26.4, 79.9), (-6.4, 73.0), (-6.4, 69.8), (-9.2, 50.4), (-16.1, 25.0), (-9.8, 21.4), (15.5, 20.9), (17.9, 16.1), (30.6, 14.8), (35.3, 12.5)],
     # From the hedge at gate 1 behind Blocks A and B, along the garden to the play area.
-    "south": [(-86.6, -80.6), (-81.5, -72.5), (-61.4, -31.6), (-56.4, -12.2), (-51.4, 3.8), (-43.4, 9.2), (-32.0, -0.6), (-32.2, -6.8)],
+    "south": [moved(-86.6, -80.6, True), moved(-81.5, -72.5, True), *(ground(*p) for p in ((309, 369), (400, 343), (424, 327), (450, 311))), (-51.4, 3.8), (-43.4, 9.2), (-32.0, -0.6), (-32.2, -6.8)],
 }
 
 

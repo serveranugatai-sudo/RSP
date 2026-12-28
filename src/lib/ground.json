@@ -2,13 +2,24 @@
   "stops": [
     { "id": "gate-3", "name": "Gate 3", "about": "The main entrance, between Blocks C and E.", "at": [-84.2, 63.6], "eye": 1.9, "look": [-49, 38] },
     { "id": "inside-gate", "name": "Inside the gate", "about": "Block C on the right, the lit stone wall on the left.", "at": [-66.1, 54.4], "eye": 1.9, "look": [-49, 38] },
-    { "id": "temple", "name": "Temple court", "about": "The temple stands in the garden between Blocks C and E.", "at": [-50.3, 36.6], "eye": 1.9, "look": [-43.9, 32.3] },
+    { "id": "temple", "name": "Temple court", "about": "The temple stands in the garden between Blocks C and E.", "at": [-48.7, 38.6], "eye": 1.9, "look": [-42.4, 33.0] },
     { "id": "ramp-side", "name": "Block C side", "about": "Past the basement ramp, towards Block F.", "at": [-54.9, 24.0], "eye": 1.9, "look": [-41.8, 13.2] },
     { "id": "to-block-f", "name": "Way to Block F", "about": "Block E behind you, Block F ahead.", "at": [-41.8, 13.2], "eye": 1.9, "look": [-24, 9] },
     { "id": "north-lane", "name": "North lane", "about": "Block F on the right, the Club house at the end.", "at": [-10.1, 12.2], "eye": 1.9, "look": [13, 8] },
     { "id": "porch", "name": "Block F porch", "about": "The marble porch and the lobby's glass front.", "at": [13.3, 9.6], "eye": 2.05, "look": [13, 4] },
     { "id": "lobby", "name": "Block F lobby", "about": "The guard's desk, with the lifts further in.", "at": [10.6, 2.9], "eye": 2.2, "look": [20, 3] },
-    { "id": "lifts", "name": "Lifts", "about": "Two lifts up to the flats.", "at": [17.8, 2.5], "eye": 2.2, "look": [18, 5] }
+    { "id": "lifts", "name": "Lifts", "about": "Two lifts up to the flats.", "at": [17.8, 2.5], "eye": 2.2, "look": [18, 5] },
+    { "id": "roof", "name": "Roof garden", "about": "Lawns and a pergola on top of Block F.", "at": [-13.1, -4.1], "eye": 42.3, "look": [-19.0, 0.6] },
+    { "id": "club-lawn", "name": "Club house lawn", "about": "The Club house door, past the pergola and the lawn.", "at": [35.5, 3.2], "eye": 1.95, "look": [44.0, 4.8] },
+    { "id": "pool", "name": "Pool", "about": "Behind the Club house, inside its own wall.", "at": [61.4, 7.4], "eye": 2.0, "look": [65.2, 1.5] },
+    { "id": "south-drive", "name": "South drive", "about": "Along Block F's long side, back from the Club house.", "at": [2.0, -11.2], "eye": 1.9, "look": [-14, -15] },
+    { "id": "to-play-area", "name": "Towards the play area", "about": "Block F on one side, trees on the other, the play area ahead.", "at": [-15.2, -12.4], "eye": 1.9, "look": [-24.5, -20.5] },
+    { "id": "play-area", "name": "Play area", "about": "Swings and seats across the drive from Block F.", "at": [-22.5, -14.6], "eye": 1.9, "look": [-25, -22] },
+    { "id": "parking", "name": "Parking", "about": "Under Block F, on the drive that runs straight through.", "at": [-16.2, 0.3], "eye": 1.9, "look": [-8, 1] },
+    { "id": "gate-2", "name": "Gate 2", "about": "The side gate by the lake, with Block B ahead.", "at": [-84.5, 21.3], "eye": 1.9, "look": [-73.6, 9.4] },
+    { "id": "block-d", "name": "Block D", "about": "The lane between Blocks E and D.", "at": [-35.8, 49.8], "eye": 1.9, "look": [-26, 58] }
   ],
-  "ways": [["gate-3", "inside-gate"], ["inside-gate", "temple"], ["temple", "ramp-side"], ["ramp-side", "to-block-f"], ["to-block-f", "north-lane"], ["north-lane", "porch"], ["porch", "lobby"], ["lobby", "lifts"]]
+  "ways": [["gate-3", "inside-gate"], ["inside-gate", "temple"], ["temple", "ramp-side"], ["ramp-side", "to-block-f"], ["to-block-f", "north-lane"], ["north-lane", "porch"], ["porch", "lobby"], ["lobby", "lifts"], ["lifts", "roof"],
+    ["north-lane", "club-lawn"], ["porch", "club-lawn"], ["club-lawn", "pool"], ["club-lawn", "south-drive"], ["south-drive", "to-play-area"], ["to-play-area", "play-area"],
+    ["play-area", "to-block-f"], ["play-area", "parking"], ["parking", "north-lane"], ["ramp-side", "gate-2"], ["inside-gate", "block-d"], ["block-d", "to-block-f"]]
 }

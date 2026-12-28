@@ -34,7 +34,7 @@ const BLOCKS: { floors: number; outline: PlanPoint[] }[] = [
   { floors: 7, outline: [[306, 284], [460, 220], [478, 275], [395, 315], [318, 345]] }, // B
   { floors: 6, outline: [[445, 122], [595, 70], [608, 135], [528, 160], [538, 255], [495, 270]] }, // C
   { floors: 6, outline: [[722, 210], [845, 178], [860, 235], [745, 270]] }, // D
-  { floors: 10, outline: [[628, 165], [690, 160], [705, 295], [580, 320], [575, 262], [640, 250]] }, // E
+  { floors: 10, outline: [[628, 165], [690, 160], [705, 295], [567, 322.6], [562, 264.4], [640, 250]] }, // E, its end by Block C from the photos of 28 December
 ];
 
 const SITE: PlanPoint[] = [

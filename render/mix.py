@@ -14,6 +14,9 @@ import numpy as np
 import OpenImageIO as oiio
 import PyOpenColorIO as ocio
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import temple
+
 layers_dir, skies_dir, out = sys.argv[1:4]
 only = sys.argv[sys.argv.index("--only") + 1].split(",") if "--only" in sys.argv else None
 share, shares = [int(n) for n in sys.argv[sys.argv.index("--share") + 1].split("/")] if "--share" in sys.argv else (0, 1)
@@ -122,6 +125,7 @@ def mix(name):
     night.setdefault("indoors", np.zeros_like(night["lamps"]))  # Older renders count these with the lamps.
     height, width = day["sky"].shape[:2]
     at, alpha = rays(view, width, height), np.clip(day["Alpha"], 0, 1)
+    stone = temple.mask(name, width, height)
     for hour, mood in hours.items():
         target = os.path.join(out, hour, name + ".png")
         if os.path.exists(target) and os.path.getmtime(target) > os.path.getmtime(path + ".json"):
@@ -133,15 +137,18 @@ def mix(name):
         picture = day["sky"] * sky.astype("f4")
         if mood["sun"] and any(mood["sun_color"]):
             picture = picture + day[mood["sun"]] * np.float32(mood["sun_color"])
-        picture = picture + night["lamps"] * mood["lamps"] + night["rooms"] * mood["rooms"] + night["indoors"] * mood["indoors"]
+        lamplight = night["lamps"] * mood["lamps"] + night["rooms"] * mood["rooms"] + night["indoors"] * mood["indoors"]
+        picture = picture + lamplight
         if hour == "night":
             picture = picture + night["moon"]
         haze = np.clip(day["Mist"], 0, 1) * mood["haze_limit"]
         picture = picture * (1 - haze) + np.float32(mood["haze"]) * haze * alpha + behind(skies[hour], at) * (1 - alpha)
+        if stone:
+            picture = temple.colour(picture, stone, mood["exposure"], lamplight * (hour not in BY_DAY))  # No yellow by day, from lamps that stay on.
         save(target, picture, mood["exposure"] + (IN_SHADE.get(hour, 1.3) if view.get("round") else 0))
     if os.path.exists(path + ".glow.exr"):
         target = os.path.join(out, "glow", name + ".png")
-        if not os.path.exists(target):
+        if not os.path.exists(target) or os.path.getmtime(target) < os.path.getmtime(path + ".glow.exr"):
             os.makedirs(os.path.dirname(target), exist_ok=True)
             save(target, read(path + ".glow.exr")["rooms"], 1.3)
 

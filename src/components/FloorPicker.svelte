@@ -1,29 +1,27 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { cubicOut } from 'svelte/easing';
   import { crossfade, fade, fly } from 'svelte/transition';
   import { blendAt, HOURS, nearest, toneAt, type Hour } from '../lib/day';
   import { Daylight } from '../lib/daylight.svelte';
   import project from '../lib/project.json';
   import flat from '../lib/flat-1105.json';
-  import { clubCamera, contains, skyCamera, stillCamera, towerCamera, type Camera, type Point } from '../lib/camera';
+  import { blockCamera, contains, skyCamera, towerCamera, type Camera, type Point } from '../lib/camera';
   import { outlinesFrom, placeAt } from '../lib/sky';
   import SiteMap from './SiteMap.svelte';
   import TimeBar from './TimeBar.svelte';
-  import { createTurn, flatOutline, floorAt, imageUrl, pictureUrl, type Turn } from '../lib/turn';
+  import { BODIES, createTurn, flatOutline, floorAt, isTall, pictureUrl, viewUrl, type Tall, type Turn } from '../lib/turn';
 
   let { initialPlace = null, initialFloor = null }: { initialPlace?: string | null; initialFloor?: number | null } = $props();
 
   /** Phones get lighter, squarer images. */
   const SMALL_SCREEN = '(max-width: 480px)';
-  /** The block with clickable floors and a view from every side. */
+  /** The block with a finished flat. Its turning view stays, once opened; those of the others go when you leave. */
   const TOWER = 'F';
   /** It turns too. Flights land beside it, and then it turns to show its front. */
   const CLUB = 'Club';
   const CLUB_FRONT = -5 / 36;
 
-  const total = project.tower.floors;
-  const floors = Array.from({ length: total }, (_, i) => total - i);
   const nameOf = (id: string) => project.places.find((place) => place.id === id)?.name ?? '';
 
   // svelte-ignore state_referenced_locally
@@ -32,6 +30,8 @@
   let selected = $state<number | null>(initialFloor);
   let hovered = $state<number | null>(null);
   let pointed = $state<string | null>(null);
+  const total = $derived(isTall(place) ? BODIES[place].floors : 0);
+  const floors = $derived(Array.from({ length: total }, (_, i) => total - i));
   const day = new Daylight();
   /** Flights exist for whole pictures only, so the sun waits at the nearest one meanwhile. */
   let held = $state<number | null>(null);
@@ -50,6 +50,8 @@
   let clubCanvas = $state.raw<HTMLCanvasElement>();
   let film: HTMLVideoElement;
   let label: HTMLElement;
+  let blockTurn = $state.raw<Turn>();
+  let blockStatus = $state<'loading' | 'ready' | 'failed'>('loading');
   let turn = $state.raw<Turn>();
   let sky = $state.raw<Turn>();
   let club = $state.raw<Turn>();
@@ -57,7 +59,8 @@
   let clubStatus = $state<'loading' | 'ready' | 'failed'>('loading');
   let outlines = $state.raw(outlinesFrom(skyCamera(0)));
   /** Where each turning view is seen from now, for the small map. */
-  let cameras = $state.raw({ sky: skyCamera(0), tower: towerCamera(0), club: clubCamera(0) });
+  let cameras = $state.raw({ sky: skyCamera(0), tower: towerCamera(0), club: blockCamera('Club', 0) });
+  let blockView = $state.raw<{ id: string; camera: Camera } | null>(null);
   /** People who have turned a view once need no more telling. */
   let turned = $state(false);
   let reducedMotion = false;
@@ -69,21 +72,26 @@
   const [leave, land] = crossfade({ duration: () => (reducedMotion ? 0 : 320), easing: cubicOut });
 
   const marked = $derived(hovered ?? selected);
-  /** Wide screens trim the top and bottom of a picture. Block E stands high in its own, so there the bottom goes. */
-  const middleOf = (id: string | null) => (id === 'E' ? 20 : 50);
-  const floorPath = (floor: number) => `/floor/${floor}/`;
+  const floorPath = (id: string, floor: number) => (id === TOWER ? `/floor/${floor}/` : `/block/${id.toLowerCase()}/floor/${floor}/`);
   const placePath = (id: string | null) => (id ? `/block/${id.toLowerCase()}/` : '/');
   const still = (id: string | null, isSmall: boolean, hour: Hour) =>
-    id === TOWER ? imageUrl(hour, 0, isSmall) : pictureUrl(hour, isSmall, `${id ?? 'sky'}.webp`);
+    viewUrl(hour, (id ?? 'sky') as Tall, 0, isSmall);
   /** Still pictures on the stage, once loaded: one, and how much of a later one lies over it. */
   let light = $state.raw<{ at: string | null; from: Hour; to: Hour; share: number } | null>(null);
   const sunny = $derived(day.time > day.sun[0] - 0.1 && day.time < day.sun[1] + 0.1);
   const thumb = (id: string) => `/thumbs/${sunny ? 'day' : 'night'}/${id}.webp`;
-  const camera = $derived(shown === null ? cameras.sky : shown === TOWER ? cameras.tower : shown === CLUB ? cameras.club : stillCamera(shown));
+  const camera = $derived(shown === null ? cameras.sky : shown === TOWER ? cameras.tower : shown === CLUB ? cameras.club : blockView?.id === shown ? blockView.camera : blockCamera(shown, 0));
   /** The view on the stage, if it can be turned. */
-  const turning = $derived(
-    shown === TOWER && status === 'ready' ? turn : shown === null && skyStatus === 'ready' ? sky : shown === CLUB && clubStatus === 'ready' ? club : undefined,
-  );
+  const turning = $derived.by(() => {
+    if (shown === null) return skyStatus === 'ready' ? sky : undefined;
+    if (shown === TOWER) return status === 'ready' ? turn : undefined;
+    if (shown === CLUB) return clubStatus === 'ready' ? club : undefined;
+    return blockStatus === 'ready' ? blockTurn : undefined;
+  });
+  /** Floors light up on the building itself. */
+  const lively = $derived(!!turning && isTall(shown));
+  const stuck = $derived((place === TOWER ? status : blockStatus) === 'failed');
+  const hasFlat = $derived(place === TOWER && selected === flat.floor);
   const heading = $derived(selected ? `Floor ${selected}` : place ? nameOf(place) : 'Choose your block');
 
   /** The ground walk starts beside the block on show, if it passes there. */
@@ -91,6 +99,9 @@
     [TOWER]: { href: '/tour/#to-block-f', name: 'Walk to the lobby', about: 'Along the lane and in through the porch' },
     E: { href: '/tour/#temple', name: 'Walk by Block E', about: 'From the temple court' },
     C: { href: '/tour/#ramp-side', name: 'Walk by Block C', about: 'From beside its parking' },
+    B: { href: '/tour/#gate-2', name: 'Walk by Block B', about: 'From inside Gate 2' },
+    D: { href: '/tour/#block-d', name: 'Walk by Block D', about: 'From the lane beside it' },
+    [CLUB]: { href: '/tour/#club-lawn', name: 'Walk to the pool', about: 'Past the lawn and the Club house' },
   };
   const walk = $derived((place && WALKS[place]) || { href: '/tour/', name: 'Walk in from Gate 3', about: "Past the temple to Block F's lobby" });
 
@@ -121,12 +132,12 @@
   function readUrl(): [string | null, number | null] {
     const floor = location.pathname.match(/^\/floor\/(\d+)\/?$/);
     if (floor) return [TOWER, Number(floor[1])];
-    const id = location.pathname.match(/^\/block\/(\w+)\/?$/)?.[1];
-    return [project.places.find((p) => p.id.toLowerCase() === id)?.id ?? null, null];
+    const [, id, level] = location.pathname.match(/^\/block\/(\w+)(?:\/floor\/(\d+))?\/?$/) ?? [];
+    return [project.places.find((p) => p.id.toLowerCase() === id)?.id ?? null, level ? Number(level) : null];
   }
 
   function setTitle() {
-    document.title = place ? `${heading}, ${project.name}` : `${project.name}, Ranchi`;
+    document.title = place ? `${heading}, ${selected && place !== TOWER ? `${nameOf(place)}, ` : ''}${project.name}` : `${project.name}, Ranchi`;
   }
 
   /** Loads a picture before it is needed; false if it cannot be shown. */
@@ -139,26 +150,59 @@
     );
   }
 
+  function placeLabel(x: number, y: number) {
+    const limit = stageWidth - label.offsetWidth - 8;
+    const top = small ? 24 : 92; // Clear of the row of blocks.
+    label.style.transform = `translate(${Math.min(x + 10, limit)}px, ${Math.max(y, top)}px) translateY(-50%)`;
+  }
+
+  /** Blocks A to E share one canvas, made anew for each, so a phone never holds more than it needs. */
+  const startBlock = (id: Tall) => (node: HTMLCanvasElement) =>
+    untrack(() => {
+      blockStatus = 'loading';
+      try {
+        const made = createTurn<number>({
+          scene: id,
+          moment,
+          canvas: node,
+          small,
+          reducedMotion,
+          pick: (camera, x, y) => floorAt(camera, id, x, y),
+          onHover: (floor) => (hovered = floor),
+          onSelect: (floor) => go(id, floor),
+          onMove: (camera) => (blockView = { id, camera }),
+          onLabel: placeLabel,
+          onReady: () => (blockStatus = 'ready'),
+          onError: () => (blockStatus = 'failed'),
+        });
+        blockTurn = made;
+        return () => {
+          made.destroy();
+          if (blockTurn === made) blockTurn = undefined;
+        };
+      } catch (error) {
+        console.error('Turning view unavailable', error);
+        blockStatus = 'failed';
+      }
+    });
+
   function startTurn() {
     if (turn || status === 'failed') return;
     try {
       turn = createTurn({
-        scene: 'tower',
+        scene: TOWER,
         moment,
         canvas,
         small,
         reducedMotion,
-        pick: (camera, x, y) => (selected === flat.floor && contains(flatOn(camera), x, y) ? 'flat' : floorAt(camera, x, y, total)),
+        pick: (camera, x, y) => (selected === flat.floor && contains(flatOn(camera), x, y) ? 'flat' : floorAt(camera, TOWER, x, y)),
         onHover: (spot) => {
           overFlat = spot === 'flat';
           hovered = spot === 'flat' ? flat.floor : spot;
         },
         onSelect: (spot) => (spot === 'flat' ? location.assign(flatPath) : go(TOWER, spot)),
         onMove: (tower) => (cameras = { ...cameras, tower }),
-        onLabel: (x, y) => {
-          const limit = canvas.clientWidth - label.offsetWidth - 8;
-          label.style.transform = `translate(${Math.min(x + 10, limit)}px, ${y}px) translateY(-50%)`;
-        },
+        onLabel: (x, y) => shown === TOWER && placeLabel(x, y),
         onReady: () => (status = 'ready'),
         onError: () => (status = 'failed'),
       });
@@ -203,7 +247,7 @@
     if (club || clubStatus === 'failed' || !clubCanvas) return;
     try {
       club = createTurn({
-        scene: 'club',
+        scene: CLUB,
         moment,
         canvas: clubCanvas,
         small,
@@ -247,6 +291,9 @@
     });
   }
 
+  /** Only the club house has flights that match its pictures; elsewhere the view fades over. */
+  const flies = (id: string | null) => id === CLUB && !reducedMotion;
+
   /** Moves the stage to a place: a flight to or from the sky, otherwise a fade. */
   async function travel(to: string | null) {
     const trip = ++journey;
@@ -263,11 +310,11 @@
     if (to === TOWER) startTurn();
     if (to === null) startSky();
     if (to === CLUB) startClub();
-    if (!reducedMotion && (from === null || to === null)) held = nearest(day.moment);
+    const flight = (from === null || to === null) && flies(to ?? from);
+    if (flight) held = nearest(day.moment);
     const mix = blendAt(moment);
     const arriving = Promise.all([mix.from, ...(mix.share ? [mix.to] : [])].map((hour) => ready(still(to, small, hour))));
-    if (!reducedMotion && (from === null || to === null)) {
-      if (from === TOWER && turn && status === 'ready') await turn.home();
+    if (flight) {
       if (from === null && sky && skyStatus === 'ready') await sky.home();
       if (from === CLUB && club && clubStatus === 'ready') await club.home();
       if (!current()) return;
@@ -283,7 +330,7 @@
 
   function go(to: string | null, floor: number | null = null) {
     if (to === place && floor === selected) return;
-    history.pushState(null, '', floor ? floorPath(floor) : placePath(to));
+    history.pushState(null, '', to && floor ? floorPath(to, floor) : placePath(to));
     arrive(to, floor);
   }
 
@@ -316,16 +363,21 @@
   const fetched = new Set<string>();
   function prepare(id: string) {
     const url = filmUrl(id, false);
-    if (reducedMotion || place || fetched.has(url)) return;
+    if (!flies(id) || place || fetched.has(url)) return;
     fetched.add(url);
     void fetch(url).catch(() => fetched.delete(url));
   }
 
   $effect(() => {
-    turn?.mark(shown === TOWER ? selected : null, hovered);
+    turn?.mark(shown === TOWER ? selected : null, shown === TOWER ? hovered : null);
   });
 
   $effect(() => {
+    blockTurn?.mark(shown === place ? selected : null, hovered);
+  });
+
+  $effect(() => {
+    blockTurn?.setMoment(moment);
     turn?.setMoment(moment);
     sky?.setMoment(moment);
     club?.setMoment(moment);
@@ -386,7 +438,7 @@
         {#each [light.at] as at (at)}
           <!-- The new place fades in above the old one, which goes once it is covered. -->
           {@const pace = flying || reducedMotion ? 0 : 600}
-          <div class="place" style:z-index={raise()} style:--middle="{middleOf(at)}%" in:fade={{ duration: pace }} out:fade={{ delay: pace, duration: 0 }}>
+          <div class="place" style:z-index={raise()} in:fade={{ duration: pace }} out:fade={{ delay: pace, duration: 0 }}>
             {#each HOURS as hour (hour)}
               {#if hour === light.from || hour === light.to}
                 {@const share = hour === light.to ? light.share : 1}
@@ -428,7 +480,12 @@
     {/if}
 
     <canvas bind:this={canvas} class:ready={status === 'ready' && shown === TOWER} aria-hidden="true"></canvas>
-    <div bind:this={label} class="label" class:shown={status === 'ready' && shown === TOWER && marked && !(small && homeTag)} aria-hidden="true">
+    {#if mounted && isTall(shown) && shown !== TOWER}
+      {#key shown}
+        <canvas {@attach startBlock(shown)} class:ready={blockStatus === 'ready'} aria-hidden="true"></canvas>
+      {/key}
+    {/if}
+    <div bind:this={label} class="label" class:shown={lively && marked && !(small && homeTag)} aria-hidden="true">
       Floor {marked ?? ''}
     </div>
     {#if homeTag}
@@ -439,7 +496,7 @@
       <a class="home-tag" class:hot={overFlat} href={flatPath} tabindex="-1" aria-hidden="true" style:transform="translate({homeTag.x}px, {homeTag.y}px) translate(-50%, -100%) translateY(-0.5rem)">Flat {flat.id}</a>
     {/if}
     <!-- svelte-ignore a11y_media_has_caption -->
-    <video bind:this={film} class:flying style:--middle="{middleOf(flying ? place : shown)}%" muted playsinline disablepictureinpicture preload="none" aria-hidden="true" tabindex="-1"></video>
+    <video bind:this={film} class:flying muted playsinline disablepictureinpicture preload="none" aria-hidden="true" tabindex="-1"></video>
 
     {#if turning && !flying}
       <div class="turns">
@@ -456,7 +513,7 @@
     <div class="map">
       <SiteMap current={place} {pointed} {camera} onpoint={(id) => (pointed = id)} onpick={(id) => go(id)} />
     </div>
-    <p class="note">Artist's impression</p>
+    <p class="note">Artist's impression. <a href="https://www.openstreetmap.org/copyright">Map data © OpenStreetMap contributors</a></p>
   </div>
 
   <!-- Over the picture on a wide screen, each part in its own corner; under it on a phone. -->
@@ -466,28 +523,34 @@
         <div in:fly={{ y: 14, duration: mounted && !reducedMotion ? 420 : 0 }}>
           <h1>{heading}</h1>
           <p class="about" aria-live="polite">
-            {#if selected === flat.floor}
+            {#if hasFlat}
               Flat {flat.id} is ready to walk through.
+            {:else if selected && place !== TOWER}
+              {nameOf(place!)}. The flat plans for this one are not here yet.
             {:else if selected}
               The flat plans for this one are not here yet.
-            {:else if place === TOWER}
-              {total} floors. Pick one{status === 'failed' ? '' : ' here or on the building'}.
+            {:else if total}
+              {total} floors. Pick one{stuck ? '' : ' here or on the building'}.
             {:else if place === CLUB}
               Beside Block F, with a pool and its own lawn.
-            {:else if place}
-              {project.places.find((spot) => spot.id === place)?.about}. Its flats are not here yet.
             {:else}
               Pick one to see it up close.
             {/if}
           </p>
         </div>
       {/key}
+      {#if !place}
+        <a href="/guided/" class="flat guided">
+          <span class="pic"><img src="/tour/guided.webp" alt="" width="4" height="3" /><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.8v14.4L19.5 12z" /></svg></span>
+          <span><strong>Guided tour</strong><small>Two minutes, it plays by itself</small></span>
+        </a>
+      {/if}
       {#if !selected}
         <a href={walk.href} class="flat">
           <img src="/tour/card.webp" alt="" width="4" height="3" />
           <span><strong>{walk.name}</strong><small>{walk.about}</small></span>
         </a>
-      {:else if selected === flat.floor}
+      {:else if hasFlat}
         <a href="/flat/{flat.id}/" class="flat">
           <img src="/flat/{flat.id}/card.webp" alt="" width="4" height="3" />
           <span><strong>Flat {flat.id}</strong><small>{flat.type}. Step in and look round</small></span>
@@ -495,15 +558,15 @@
       {/if}
     </section>
 
-    {#if place === TOWER}
+    {#if place && total}
       <nav class="floors" aria-label="Choose a floor">
         {#each floors as floor (floor)}
           <a
-            href={floorPath(floor)}
+            href={floorPath(place, floor)}
             class:hot={hovered === floor}
             aria-label="Floor {floor}"
             aria-current={selected === floor ? 'page' : undefined}
-            onclick={(e) => follow(e, TOWER, floor)}
+            onclick={(e) => follow(e, place, floor)}
             onpointerenter={(e) => e.pointerType === 'mouse' && (hovered = floor)}
             onpointerleave={() => (hovered = null)}
           >
@@ -641,9 +704,26 @@
     background: var(--gold);
     color: var(--on-lamp);
   }
+  .flat .pic,
   .flat img,
   .flat small {
     display: none;
+  }
+  /* On a phone the two ways in share a row under the heading. */
+  .title:has(.guided) {
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+  .title:has(.guided) > div {
+    width: 100%;
+  }
+  .title:has(.guided) .flat {
+    flex: 1 0 auto;
+    justify-content: center;
+  }
+  .guided ~ .flat {
+    background: #ffffff1f;
+    color: inherit;
   }
   strong {
     font-family: var(--font-sign);
@@ -741,7 +821,6 @@
   .stills img,
   video {
     object-fit: cover;
-    object-position: 50% var(--middle, 50%);
   }
   .stills,
   .place {
@@ -753,7 +832,6 @@
   }
   video.flying {
     visibility: visible;
-    transition: object-position 1500ms ease-in-out;
   }
   canvas {
     opacity: 0;
@@ -926,11 +1004,18 @@
     z-index: 1;
     top: calc(4rem + env(safe-area-inset-top));
     left: calc(1.1rem + env(safe-area-inset-left));
+    max-width: calc(100% - 8.5rem);
     font-size: 0.8125rem;
-    line-height: 1;
+    line-height: 1.25;
     color: #fff;
     text-shadow: 0 1px 6px #000c;
     pointer-events: none;
+  }
+  .note a {
+    pointer-events: auto;
+  }
+  .note a:hover {
+    text-decoration: underline;
   }
 
   /* Wide screens, and phones held sideways: menus float in the corners and the middle stays clear. */
@@ -946,7 +1031,7 @@
     .stage::after {
       inset: 0;
       height: auto;
-      background: radial-gradient(46rem 24rem at 0 0, #0f0c0ab3, #0f0c0a00);
+      background: radial-gradient(46rem 26rem at 0 0, #0f0c0acc, #0f0c0a00);
     }
     header {
       top: var(--edge);
@@ -969,7 +1054,7 @@
       display: block;
       width: 19rem;
       color: #fff;
-      text-shadow: 0 1px 10px #0009;
+      text-shadow: 0 0 3px #000b, 0 1px 10px #000b;
       pointer-events: none;
     }
     h1 {
@@ -989,6 +1074,29 @@
       color: var(--ink);
       text-shadow: none;
       pointer-events: auto;
+    }
+    .title:has(.guided) .flat {
+      justify-content: flex-start;
+    }
+    .guided ~ .flat {
+      margin-top: 0.6rem;
+    }
+    .pic {
+      position: relative;
+    }
+    .flat .pic {
+      display: block;
+    }
+    .pic svg {
+      position: absolute;
+      inset: 0;
+      width: 2rem;
+      margin: auto;
+      padding: 0.45rem;
+      border-radius: 50%;
+      background: #0f0c0a99;
+      fill: #fff;
+      stroke: none;
     }
     .flat img {
       display: block;
@@ -1124,6 +1232,8 @@
       right: calc(var(--edge) + env(safe-area-inset-right));
       bottom: var(--edge);
       left: auto;
+      max-width: none;
+      line-height: 1;
     }
   }
   /* Phones held sideways. */
@@ -1143,6 +1253,7 @@
       margin-top: 0.6rem;
       padding: 0.6rem 1rem;
     }
+    .flat .pic,
     .flat img,
     .flat small {
       display: none;

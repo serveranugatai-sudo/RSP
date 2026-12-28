@@ -19,24 +19,18 @@ def ground_back(x, y):
 
 
 FRONT = (ground(628, 165), ground(690, 160))
-PLAZA = [ground(*p) for p in ((590, 180), (628, 180), (638, 249), (590, 254))]
+PLAZA = [ground(*p) for p in ((580, 172), (631, 172), (639, 250), (580, 256))]
 WAY_IN = [ground(*p) for p in ((584, -8), (630, -22), (632, 40), (634, 140), (690, 141), (690, 160), (612, 180), (590, 160))]
 # Kept clear of trees, so Block E's front can be seen from its own view.
 OUTLOOK = [ground(*p) for p in ((616, 30), (700, 30), (705, 141), (634, 140))]
-TEMPLE = (612, 231)
+TEMPLE = (619.5, 234.5)  # In the corner of Block E, from the user's photo from its roof.
 TOP = 34.0
 
 
 # Block E's side facing the lane and Block F, and Block D's beside it (plan pixels).
-LANE_SIDE = ((705, 295), (580, 320))
+LANE_SIDE = ((705, 295), (567, 322.6))
+LONGER = 2.65  # Metres the end by Block C stands out past the old plan, so that it lines up with the wall of the basement ramp.
 D_SIDE = ((860, 235), (745, 270))
-
-
-def on_lane_side(x, y):
-    """Whether a window of Block E lies on the side that lane_side builds in full."""
-    (x1, y1), (x2, y2) = (ground(*p) for p in LANE_SIDE)
-    run = math.hypot(x2 - x1, y2 - y1)
-    return abs((x - x1) * (y2 - y1) - (y - y1) * (x2 - x1)) / run < 0.4 and 0 < ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / run < run
 
 
 def build(boxes, add_mesh, plant, palms, bushes, materials, glass, frosted, lamp, bulb, words, car, place):
@@ -73,16 +67,11 @@ def build(boxes, add_mesh, plant, palms, bushes, materials, glass, frosted, lamp
 
     # And a second set on the ledge over the ground floor, washing the lower floors upwards.
     for t in (0.17, 0.83):
-        x, y = ground(*along(west, east, t, 0.75))
+        x, y = ground(*along(west, east, t, 0.5))
         fx, fy = ground(*along(west, east, t, -0.1))
         wash = lamp("SPOT", place(x, 9.5, -y), 1300, (1, 0.74, 0.44), spot_size=math.radians(64), spot_blend=1.0, shadow_soft_size=0.1)
         wash.rotation_euler = (place(fx, 19.0, -fy) - place(x, 9.5, -y)).to_track_quat("-Z", "Y").to_euler()
-        box("iron", *along(west, east, t, 0.7), 9.4, 0.3, 0.14, 0.2, slope)
-
-    # The stair tower behind the temple, with a lit frosted window on every floor.
-    for floor in range(10):
-        box("frosted", 619, 252.7, 4.9 + floor * 3.1, 1.5, 0.9, 0.2, 0.19)
-        box("iron", 619, 252.2, 5.0 + floor * 3.1, 1.5, 0.06, 0.1, 0.19)
+        box("iron", *along(west, east, t, 0.3), 9.4, 0.3, 0.14, 0.5, slope)
 
     # Block E's side facing the lane, bay by bay from left to right as in the night photos.
     a, b = LANE_SIDE
@@ -90,20 +79,20 @@ def build(boxes, add_mesh, plant, palms, bushes, materials, glass, frosted, lamp
     lean = -math.atan2(b[1] - a[1], b[0] - a[0])
 
     def side(material, at, up, out, wide, tall, deep):
-        box(material, *along(a, b, 1 - at / length, out), up, wide, tall, deep, lean)
+        box(material, *along(a, b, 1 - (at + LONGER) / length, out), up, wide, tall, deep, lean)
 
     roof, low = TOP, 3.0
     high = roof - low
-    for at, wide in ((2.0, 4.0), (9.9, 2.6), (23.35, 4.3)):  # Plain plastered walls.
+    for at, wide in ((-1.98, 1.35), (2.05, 3.9), (9.9, 2.6), (23.35, 4.3)):  # Plain plastered walls.
         side("E wall", at, low + high / 2 + 0.4, 0.2, wide, high + 0.8, 0.4)
         side("E trim", at, roof + 0.85, 0.25, wide + 0.1, 0.14, 0.6)
-    for at, wide in ((4.6, 1.2), (20.4, 1.6)):  # Brown recesses with small windows and pipes.
+    for at, wide in ((-0.6, 1.4), (4.6, 1.2), (20.4, 1.6)):  # Brown recesses with small windows and pipes.
         side("E trim", at, low + high / 2, 0.05, wide, high, 0.1)
         for floor in range(10):
             y = low + floor * 3.1 + 1.9
             side("E frame", at + 0.15, y, 0.12, 0.62, 0.92, 0.06)
             side("glass" if choose.random() < 0.8 else "frosted", at + 0.15, y, 0.16, 0.44, 0.74, 0.05)
-            if at < 5 and floor % 2:
+            if 0 < at < 5 and floor % 2:
                 side("E ac", at - 0.2, y - 0.95, 0.3, 0.75, 0.5, 0.36)
     for shift in (-0.45, -0.28):
         side("iron", 20.4 + shift, low + high / 2, 0.16, 0.08, high, 0.08)
@@ -134,7 +123,7 @@ def build(boxes, add_mesh, plant, palms, bushes, materials, glass, frosted, lamp
             side("E wall", middle + s * wide * 0.38, roof + 0.8, 1.28, 0.6, 0.6, 0.08)
             side("iron", middle + s * wide * 0.38, roof + 0.8, 1.33, 0.3, 0.3, 0.06)
     # Warm floodlights on the roof edge of Blocks E and D, as the photos show at night.
-    for (p, q), ups, block in ((LANE_SIDE, (1 - 4.6 / length, 1 - 9.9 / length, 1 - 20.4 / length), 4), (D_SIDE, (0.1, 0.5, 0.9), 3)):
+    for (p, q), ups, block in ((LANE_SIDE, tuple(1 - (at + LONGER) / length for at in (4.6, 9.9, 20.4)), 4), (D_SIDE, (0.1, 0.5, 0.9), 3)):
         tall = TOP if block == 4 else 21.6
         for t in ups:
             x, y = ground(*along(p, q, t, 1.7))
@@ -144,60 +133,168 @@ def build(boxes, add_mesh, plant, palms, bushes, materials, glass, frosted, lamp
             spot["block"] = block
             box("bulb" if block == 4 else "D bulb", *along(p, q, t, 1.0), tall + 1.1, 0.35, 0.2, 0.35, lean)
 
-    # The temple: steps, carved hall, doorway and curved spire.
+    # The temple, from the user's daylight photos: pale pink carved stone, a porch behind a scalloped
+    # arch, a wide eave on brackets, a railing of linked ovals and a ribbed spire with a ringed tip.
     px, py = TEMPLE
-    for step in range(3):
-        box("plaza", px, py - 14 + step * 1.6, 0.42 + step * 0.15, 6.4, 0.16, 9.6 - step * 0.6)
-    base = 0.85
-    box("marble", px, py, base + 0.25, 5.0, 0.5, 5.0)
-    box("marble", px, py, base + 2.0, 4.3, 3.3, 4.3)
-    for up, wide, tall in ((0.62, 4.6, 0.12), (3.15, 4.5, 0.12), (3.7, 4.9, 0.18), (4.35, 4.7, 0.12)):
-        box("marble", px, py, base + up, wide, tall, wide)
-    for i in range(11):  # A small railing round the roof.
-        for dx, dy in ((-2.2 + i * 0.44, -2.2), (-2.2 + i * 0.44, 2.2), (-2.2, -2.2 + i * 0.44), (2.2, -2.2 + i * 0.44)):
-            box("marble", px + dx / METRES, py + dy / METRES, base + 4.05, 0.17, 0.5, 0.17)
-    for side in (-1, 1):
-        for inset in (1.05, 1.95):
-            box("marble", px + side * inset / METRES, py - 2.25 / METRES, base + 1.9, 0.26, 3.0, 0.4)
-    front = py - 2.18 / METRES
-    box("door", px, front, base + 1.55, 1.7, 2.3, 0.14)
-    for row in range(5):
-        for side in (-0.42, 0.42):
-            box("gold", px + side / METRES, front - 0.45, base + 0.7 + row * 0.43, 0.56, 0.28, 0.08)
-    for i in range(9):  # Scalloped arch over the door.
-        a = math.pi * i / 8
-        box("marble", px + 0.95 * math.cos(a) / METRES, front - 0.8, base + 2.45 + 0.42 * math.sin(a), 0.3, 0.3, 0.3)
-
-    profile = [(1.75, 0), (1.72, 0.5), (1.62, 1.1), (1.42, 1.9), (1.14, 2.7), (0.8, 3.4), (0.48, 3.9), (0.3, 4.1), (0.52, 4.25), (0.52, 4.4), (0.16, 4.6), (0.2, 4.8), (0.04, 5.3)]
     cx, cy = ground(px, py)
+    base = 0.85
+
+    def spot(u, v, up):
+        """u to the right and v back from the temple's middle, in metres."""
+        x, y = ground(px + u / METRES, py + v / METRES)
+        return tuple(place(x, up, -y))
+
+    def stone(u, v, low, high, across, deep, material="marble"):
+        box(material, px + u / METRES, py + v / METRES, (low + high) / 2, across, high - low, deep)
+
+    def sheet(outline, plane, deep, name="spire"):
+        """A flat shape with its thickness; `plane` turns its two measures into a spot."""
+        n = len(outline)
+        points = [plane(a, b, d) for d in (-deep / 2, deep / 2) for a, b in outline]
+        sides = [(k, (k + 1) % n, n + (k + 1) % n, n + k) for k in range(n)]
+        add_mesh(name, points, [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1)), *sides], materials["marble"])
+
+    for step in range(2):
+        stone(0, -0.75 + step * 0.2, 0.3, 0.55 + step * 0.28, 6.3 - step * 0.5, 6.6 - step * 0.5, "granite")
+    stone(0, 0, base - 0.02, base + 0.12, 4.9, 4.9)
+    stone(0, 0.65, base, base + 3.3, 4.2, 2.9)  # The hall; the porch is the open part before it.
+    for u in (-2.0, 2.0):
+        for v in (-2.0, -0.75):
+            stone(u, v, base, base + 3.0, 0.42, 0.42)
+            stone(u, v, base, base + 0.35, 0.52, 0.52)
+            stone(u, v, base + 2.05, base + 2.17, 0.5, 0.5)
+
+    def arch(half, lobes):
+        """The lower edge of an arch, scalloped, and the straight band over it."""
+        edge = []
+        for k in range(lobes * 6 + 1):
+            t = k / (lobes * 6) * 2 - 1
+            rise = 0.62 * (1 - abs(t) ** 2.2)
+            edge.append((t * half, base + 2.12 + rise + 0.13 * abs(math.sin(math.pi * lobes * (t + 1) / 2))))
+        return edge
+
+    def valance(edge, plane):
+        """The carved band over an arch, piece by piece."""
+        for (a1, b1), (a2, b2) in zip(edge, edge[1:]):
+            sheet([(a1, b1), (a2, b2), (a2, base + 3.02), (a1, base + 3.02)], plane, 0.16)
+
+    valance(arch(1.8, 9), lambda a, b, d: spot(a, -2.05 + d, b))
+    for side in (-1, 1):
+        valance(arch(0.45, 3), lambda a, b, d: spot(side * 2.05 + d, -1.38 + a, b))
+    # Small stone drops where the scallops meet, and the bell on its chain.
+    for k in range(1, 9):
+        t = k / 9 * 2 - 1
+        low = base + 2.12 + 0.62 * (1 - abs(t) ** 2.2)
+        stone(t * 1.8, -2.05, low - 0.07, low + 0.03, 0.07, 0.1)
+        stone(t * 1.8, -2.05, low - 0.12, low - 0.07, 0.035, 0.05)
+    stone(0, -1.45, base + 2.02, base + 3.0, 0.02, 0.02, "gold")
+    for low, high, wide in ((1.98, 2.03, 0.07), (1.9, 1.98, 0.13), (1.83, 1.9, 0.18), (1.8, 1.83, 0.23)):
+        stone(0, -1.45, base + low, base + high, wide, wide, "gold")
+    # The door: two leaves of carved wood, five panels in each with a flower in every one.
+    front = -0.8
+    stone(0, front, base + 0.12, base + 2.42, 1.74, 0.14, "door")
+    for side in (-1, 1):
+        stone(side * 0.375, front - 0.06, base + 0.14, base + 2.3, 0.74, 0.08, "panel wood")
+        stone(side * 0.05, front - 0.13, base + 1.05, base + 1.3, 0.025, 0.05, "gold")
+        for row in range(5):
+            low = base + 0.22 + row * 0.415
+            stone(side * 0.385, front - 0.105, low, low + 0.33, 0.46, 0.02, "door")
+            stone(side * 0.385, front - 0.115, low + 0.03, low + 0.3, 0.4, 0.02, "panel wood")
+            stone(side * 0.385, front - 0.13, low + 0.09, low + 0.24, 0.07, 0.03, "door")
+            stone(side * 0.385, front - 0.13, low + 0.13, low + 0.2, 0.15, 0.03, "door")
+        stone(side * 1.35, front - 0.04, base + 0.3, base + 2.3, 0.5, 0.05)  # Carved panels beside it.
+        for row in range(3):
+            stone(side * 1.35, front - 0.08, base + 0.45 + row * 0.62, base + 0.95 + row * 0.62, 0.36, 0.04)
+    # Bands, the carved frieze, the eave on its brackets, and the roof.
+    for low, high, wide in ((3.0, 3.12, 4.72), (3.12, 3.42, 4.5), (3.42, 3.5, 4.66), (3.5, 3.95, 4.44), (4.12, 4.24, 4.7)):
+        stone(0, 0, base + low, base + high, wide, wide)
+    for k in range(15):
+        for sign in (-1, 1):
+            u = -2.1 + k * 0.3
+            stone(u, sign * 2.27, base + 3.18, base + 3.36, 0.2, 0.06)
+            stone(sign * 2.27, u, base + 3.18, base + 3.36, 0.06, 0.2)
+    ring = [(2.2, 4.12), (2.95, 3.93), (2.95, 3.86), (2.2, 3.98)]
+    points = [spot(sx * r, sy * r, base + up) for r, up in ring for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    add_mesh("spire", points, [(r * 4 + k, r * 4 + (k + 1) % 4, (r + 1) % 4 * 4 + (k + 1) % 4, (r + 1) % 4 * 4 + k) for r in range(4) for k in range(4)], materials["marble"])
+    for k in range(5):
+        for sign in (-1, 1):
+            u = -2.0 + k
+            stone(u, sign * 2.42, base + 3.66, base + 3.9, 0.12, 0.42)
+            stone(sign * 2.42, u, base + 3.66, base + 3.9, 0.42, 0.12)
+    # The railing: linked ovals between rails, a knob on every post.
+    for sign in (-1, 1):
+        for low, high in ((4.24, 4.32), (4.72, 4.82)):
+            stone(0, sign * 2.2, base + low, base + high, 4.5, 0.14)
+            stone(sign * 2.2, 0, base + low, base + high, 0.14, 4.5)
+        for u in (-2.2, 0, 2.2):
+            for a, b in ((u, sign * 2.2), (sign * 2.2, u)):
+                stone(a, b, base + 4.2, base + 4.95, 0.2, 0.2)
+                stone(a, b, base + 4.95, base + 5.07, 0.1, 0.1)
+        for lengthwise in (True, False):
+            points, faces = [], []
+            for k in range(14):
+                middle, first = -1.95 + k * 0.3, len(points)
+                for out, thick in ((1.0, -0.035), (0.72, -0.035), (0.72, 0.035), (1.0, 0.035)):
+                    for q in range(16):
+                        a, up = middle + 0.27 * out * math.cos(math.tau * q / 16), base + 4.52 + 0.2 * (out + (1 - out) * 0.2) * math.sin(math.tau * q / 16)
+                        points.append(spot(a, sign * 2.2 + thick, up) if lengthwise else spot(sign * 2.2 + thick, a, up))
+                faces += [(first + r * 16 + q, first + r * 16 + (q + 1) % 16, first + (r + 1) % 4 * 16 + (q + 1) % 16, first + (r + 1) % 4 * 16 + q) for r in range(4) for q in range(16)]
+            add_mesh("spire", points, faces, materials["marble"])
+
+    profile = [(1.75, 0), (1.72, 0.5), (1.62, 1.1), (1.42, 1.9), (1.14, 2.7), (0.8, 3.4), (0.48, 3.9), (0.34, 4.05)]
     points = []
     for radius, up in profile:
         for i in range(24):  # A ribbed square, as on a stone shikhara.
             a = math.tau * i / 24
-            r = radius * (1.0 if i % 2 else 0.9) / max(abs(math.cos(a)), abs(math.sin(a))) ** 0.7
+            r = radius * (1.0 if i % 2 else 0.95) / max(abs(math.cos(a)), abs(math.sin(a))) ** 0.7
             points.append(tuple(place(cx + r * math.cos(a + ANGLE), base + 4.2 + up, -(cy + r * math.sin(a + ANGLE)))))
     faces = [(k * 24 + i, k * 24 + (i + 1) % 24, k * 24 + 24 + (i + 1) % 24, k * 24 + 24 + i) for k in range(len(profile) - 1) for i in range(24)]
     add_mesh("spire", points, faces, materials["marble"])
-    # A gilded finial over the spire, floodlit from the four corners of the roof, with a line of
-    # light round the roof edge. Not there today; added at the user's wish.
-    turned = [(0.02, 9.35), (0.17, 9.4), (0.24, 9.58), (0.17, 9.76), (0.07, 9.84), (0.13, 9.95), (0.11, 10.08), (0.03, 10.2), (0.015, 10.75)]
+
+    def wide_at(up):
+        for (r1, u1), (r2, u2) in zip(profile, profile[1:]):
+            if u1 <= up <= u2:
+                return r1 + (r2 - r1) * (up - u1) / (u2 - u1)
+        return 0.34
+
+    for k in range(24):  # Beaded ribs up every face, and small ledges over the niches between them.
+        up = 0.15 + k * 0.158
+        r = wide_at(up)
+        for share in (-0.82, -0.36, 0.36, 0.82):
+            for sign in (-1, 1):
+                stone(share * r, sign * r * 0.985, base + 4.2 + up, base + 4.3 + up, 0.1, 0.12)
+                stone(sign * r * 0.985, share * r, base + 4.2 + up, base + 4.3 + up, 0.12, 0.1)
+    for up, wide in ((0.75, 0.62), (0.9, 0.42), (2.55, 0.5), (2.7, 0.3)):
+        r = wide_at(up)
+        for sign in (-1, 1):
+            stone(0, sign * r, base + 4.2 + up, base + 4.3 + up, wide, 0.24)
+            stone(sign * r, 0, base + 4.2 + up, base + 4.3 + up, 0.24, wide)
+    # The ringed stone tip. The lights round it are not there today; the user asked for them.
+    turned = [(0.36, 8.2), (0.6, 8.33), (0.66, 8.45), (0.6, 8.57), (0.36, 8.66), (0.4, 8.74), (0.24, 8.84), (0.26, 8.96)]
+    for k in range(8):
+        r = 0.24 - k * 0.024
+        turned += [(r * 0.72, 9.02 + k * 0.17), (r, 9.09 + k * 0.17), (r * 0.72, 9.16 + k * 0.17)]
+    turned += [(0.03, 10.4), (0.006, 10.85)]
     points = [tuple(place(cx + r * math.cos(math.tau * i / 16), base + up, -(cy + r * math.sin(math.tau * i / 16)))) for r, up in turned for i in range(16)]
-    add_mesh("finial", points, [(k * 16 + i, k * 16 + (i + 1) % 16, k * 16 + 16 + (i + 1) % 16, k * 16 + 16 + i) for k in range(len(turned) - 1) for i in range(16)], materials["gold"], smooth=True)
+    add_mesh("finial", points, [(k * 16 + i, k * 16 + (i + 1) % 16, k * 16 + 16 + (i + 1) % 16, k * 16 + 16 + i) for k in range(len(turned) - 1) for i in range(16)], materials["marble"], smooth=True)
     for sx in (-1, 1):
         for sy in (-1, 1):
             lx, ly = ground(px + sx * 2.0 / METRES, py + sy * 2.0 / METRES)
             tx, ty = cx + (lx - cx) * 0.12, cy + (ly - cy) * 0.12
             box("temple glow", px + sx * 2.0 / METRES, py + sy * 2.0 / METRES, base + 4.35, 0.12, 0.06, 0.12)
-            up_light = lamp("SPOT", place(lx, base + 4.42, -ly), 1100, (1, 0.70, 0.36), spot_size=math.radians(70), spot_blend=0.9, shadow_soft_size=0.08)
+            up_light = lamp("SPOT", place(lx, base + 4.42, -ly), 1100, (1, 0.60, 0.16), spot_size=math.radians(70), spot_blend=0.9, shadow_soft_size=0.08)
             up_light.rotation_euler = (place(tx, base + 7.6, -ty) - place(lx, base + 4.42, -ly)).to_track_quat("-Z", "Y").to_euler()
     for side in (-1, 1):
-        box("temple glow", px, py + side * 2.38 / METRES, base + 3.57, 4.7, 0.035, 0.05)
-        box("temple glow", px + side * 2.38 / METRES, py, base + 3.57, 0.05, 0.035, 4.7)
-    lamp("POINT", place(cx, base + 11.2, -cy), 24, (1, 0.8, 0.5), shadow_soft_size=0.2)
+        box("temple glow", px, py + side * 2.36 / METRES, base + 3.52, 4.6, 0.035, 0.05)
+        box("temple glow", px + side * 2.36 / METRES, py, base + 3.52, 0.05, 0.035, 4.6)
+    lamp("POINT", place(cx, base + 11.2, -cy), 24, (1, 0.62, 0.18), shadow_soft_size=0.2)
 
-    # A warm wash up the front.
+    x, y = ground(px, py - 1.4 / METRES)
+    lamp("POINT", place(x, base + 2.85, -y), 20, (1, 0.62, 0.18), shadow_soft_size=0.12)  # Under the porch roof, on the door.
+
+    # A yellow wash up the front: the user wants only yellow light on the temple.
     x, y = ground(px, py - 22)
-    wash = lamp("SPOT", place(x, 1.0, -y), 900, (1, 0.76, 0.5), spot_size=math.radians(75), spot_blend=1.0, shadow_soft_size=0.3)
+    wash = lamp("SPOT", place(x, 1.0, -y), 900, (1, 0.62, 0.18), spot_size=math.radians(75), spot_blend=1.0, shadow_soft_size=0.3)
     wash.rotation_euler = (place(cx, 6.5, -cy) - place(x, 1.0, -y)).to_track_quat("-Z", "Y").to_euler()
 
     # Block C stands on open parking (see around.py), under a dark ledge.

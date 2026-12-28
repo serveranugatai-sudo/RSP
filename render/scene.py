@@ -6,9 +6,11 @@ LOOK is day, sunset, evening or night (see looks.py). WHAT is one of:
                                   lit, for highlighting a chosen floor
   stills, or stills:sky,A         the sky view and the view of each other block
   aerial, or aerial:0,9           the sky view from every side, sky-NN.png
-  around, or around:0,9           the club house from every side, Club.png and club-NN.png
+  around, or around:0,9           the club house from every side, Club.png and club-NN.png;
+                                  around:C or around:AB,0,9 does the same for Blocks A to E
   shape                           public/views/shape.bin.gz (see shape.py); renders nothing.
-                                  shape:club writes shape-club.bin.gz, for the club house views
+                                  shape:club writes shape-club.bin.gz, for the club house views;
+                                  shape:blocks writes shape-blocks.bin.gz, for Blocks A to E
   close:NAME,x,y,z,x,y,z,lens     a close look from one point at another, NAME.png; ';' between several.
                                   A letter after the lens leaves that block out
   outlook:NAME,x,y,z              all round from a flat of Block F, NAME.exr, for the windows in flat.py;
@@ -33,12 +35,14 @@ out, width, height, samples, wanted, look = sys.argv[sys.argv.index("--") + 1 :]
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
 import blocka
+import blocke
 import blockd
 import clubhouse
 import around
 import gate3
 import groundfloor
 import lane
+import lights
 import looks
 import parking
 import roads
@@ -48,6 +52,7 @@ import walls
 data = json.load(open(os.path.join(here, "scene.json")))
 turn_settings = json.load(open(os.path.join(here, "..", "src", "lib", "turn.json")))
 views = json.load(open(os.path.join(here, "..", "src", "lib", "views.json")))
+block_shapes = json.load(open(os.path.join(here, "..", "src", "lib", "blocks.json")))  # What the website lights up, floor by floor.
 rng = random.Random(7)
 rng_rooms = random.Random(3)
 nrng = np.random.default_rng(7)
@@ -182,6 +187,16 @@ def plain(name, hex_color, roughness=0.7, metallic=0.0):
     return Nodes(name).set(Base_Color=(*linear(hex_color), 1), Roughness=roughness, Metallic=metallic)
 
 
+def painting(name, path):
+    """A picture laid on a wall by its own coordinates, weathered a little."""
+    n = Nodes(name)
+    picture = n.add("ShaderNodeTexImage")
+    picture.image = bpy.data.images.load(path)
+    n.link(n.add("ShaderNodeUVMap", uv_map="UVMap").outputs[0], picture.inputs["Vector"])
+    n.link(picture.outputs["Color"], n.bsdf.inputs["Base Color"])
+    return n.set(Roughness=0.8)
+
+
 def vertex_color(n):
     return n.add("ShaderNodeVertexColor", layer_name="col").outputs["Color"]
 
@@ -307,6 +322,25 @@ def courses(name, hex_color, length, tall, joint=0.4, flat=False):
     return n
 
 
+def granite_mix(name):
+    """Small rough granite slabs, pale and dark grey mixed, as in the temple court."""
+    n = Nodes(name)
+    brick = n.add("ShaderNodeTexBrick", Scale=1.0, Mortar_Size=0.004, Brick_Width=0.3, Row_Height=0.15)
+    brick.inputs["Color1"].default_value, brick.inputs["Color2"].default_value = (0.10, 0.115, 0.13, 1), (0.47, 0.50, 0.53, 1)
+    brick.inputs["Mortar"].default_value = (0.07, 0.075, 0.08, 1)
+    brick.inputs["Bias"].default_value = 0.15
+    n.link(n.coords(), brick.inputs["Vector"])
+    grain = n.ramp(n.noise(28, 8), [(0.35, (0.7, 0.7, 0.72)), (0.65, (1.15, 1.15, 1.15))])
+    mix = n.add("ShaderNodeMix", data_type="RGBA", blend_type="MULTIPLY")
+    mix.inputs[0].default_value = 1
+    n.link(brick.outputs["Color"], mix.inputs[6])
+    n.link(grain, mix.inputs[7])
+    n.link(mix.outputs[2], n.bsdf.inputs["Base Color"])
+    n.set(Roughness=0.55)
+    n.bump(n.noise(30, 6), 0.3, 0.01)
+    return n
+
+
 def grass(name, dark, light, scale=1.2):
     n = Nodes(name)
     n.link(n.ramp(n.noise(scale, 10), [(0.35, dark), (0.65, light)]), n.bsdf.inputs["Base Color"])
@@ -354,11 +388,12 @@ DARK_BALCONY = plaster("balcony wall", "a8977c", 0.2).mat
 LIT_GLASS = lit_room("lit window", 1.5, True).mat
 LIT_BALCONY = plaster("lit balcony wall", "d8c6a6", 0.1).mat
 FAR_WALL = plaster("other blocks", "dccbab", 0.05).haze().mat
-FAR_TRIM = plaster("other blocks trim", "654a38", 0.07).haze().mat
+E_TRIM = plaster("block E piers", "6d6156", 0.1).haze().mat  # Grey taupe, as in the daylight photos.
 FAR_CREAM = plaster("other blocks balcony", "e2d2b2", 0.05).haze().mat
 FAR_RAIL = plain("other blocks railing", "17130f", 0.4, 0.6).haze().mat
 FAR_DARK = dark_glass().haze().mat
 FAR_LIT = lit_room("far window", 0.7, False).haze().mat
+ALL_LIT = emitter("lit window everywhere", (1, 0.72, 0.36), 1.5).mat
 
 
 def material_for(hex_color):
@@ -614,7 +649,7 @@ lawn = grass("roof lawn", (0.035, 0.09, 0.012), (0.08, 0.17, 0.03), 2.5).mat
 SITE_MATERIALS = {
     "3b424d": plaster("asphalt", "3a3d42", 0.3, 0).haze().mat,
     "8a7668": tiles("lake edge", "9a8474").haze().mat,
-    "1f6f93": plain("lake", "0f3448", 0.06).haze().mat,
+    "1f6f93": plain("lake", "15241d", 0.05).haze().mat,
     "ffffff": paving().mat,
     "3f6b3c": lawn,
     "2f6f9f": plain("badminton court", "2b659a", 0.6).mat,
@@ -670,7 +705,7 @@ for item in data["objects"]:
         ground = shape("ground " + item["color"], item, SITE_MATERIALS[item["color"]])
         paved.append(ground)
     elif item["material"] == "MeshBasicMaterial":
-        far_panes = instances
+        continue  # The simple windows of the other blocks; blocka.py, blockd.py and blocke.py build theirs.
     else:  # Cars: three boxes each, body first.
         meshes = {}
         for body in instances[::3]:
@@ -684,134 +719,6 @@ for item in data["objects"]:
             obj.rotation_euler.z = (0 if along else math.pi / 2) + rng.choice((0, math.pi)) + rng.uniform(-0.04, 0.04)
             scene.collection.objects.link(obj)
 
-
-# The other blocks: balconies, brown piers and crowns in the same family as Block F.
-def edge_distance(x, y, outline):
-    best = 1e9
-    for (x1, y1), (x2, y2) in zip(outline, outline[1:] + outline[:1]):
-        dx, dy = x2 - x1, y2 - y1
-        length = dx * dx + dy * dy or 1
-        t = max(0, min(1, ((x - x1) * dx + (y - y1) * dy) / length))
-        best = min(best, math.hypot(x - x1 - t * dx, y - y1 - t * dy))
-    return best
-
-
-def dress(panes, outline, roof):
-    """Block E's finish: framed windows, a lit crown, floor lines and slim lights beside the balconies."""
-    parts = {}
-
-    def part(material, spot, along, out_way, w, h, d):
-        matrix = np.eye(4)
-        matrix[:3, 0], matrix[:3, 1], matrix[:3, 2] = along * w, [0, h, 0], out_way * d
-        matrix[:3, 3] = spot
-        parts.setdefault(material, []).append({"m": matrix.T.ravel().tolist(), "c": "ffffff"})
-
-    up = np.array([0, 1.0, 0])
-    for pane in panes:
-        m = np.array(pane["m"]).reshape(4, 4).T
-        wide, along = np.linalg.norm(m[:3, 0]), m[:3, 0] / np.linalg.norm(m[:3, 0])
-        out_way = np.array([-along[2], 0, along[0]])
-        if inside(m[0, 3] + out_way[0], -(m[2, 3] + out_way[2]), outline):
-            out_way = -out_way
-        spot = m[:3, 3]
-        half, tall = wide / 2, 1.5
-        part("frame", spot + out_way * 0.12, along, out_way, 0.05, tall, 0.05)
-        if wide > 2:  # Glass doors behind a balcony, with a warm line of light on its ceiling.
-            for u in (-0.5, 0.5):
-                part("frame", spot + along * u * wide / 1.0 * 0.5 + out_way * 0.12, along, out_way, 0.05, tall, 0.05)
-            part("line", spot + up * 1.02 + out_way * 0.5, along, out_way, 2.2, 0.035, 0.05)
-            continue
-        for u in (-1, 1):
-            part("surround", spot + along * u * (half + 0.09) + out_way * 0.1, along, out_way, 0.18, tall + 0.36, 0.3)
-        part("surround", spot - up * (tall / 2 + 0.09) + out_way * 0.12, along, out_way, wide + 0.36, 0.18, 0.36)
-        part("surround", spot + up * (tall / 2 + 0.12) + out_way * 0.26, along, out_way, wide + 0.6, 0.14, 0.66)
-    middle = np.mean(outline, axis=0)
-    for (x1, y1), (x2, y2) in zip(outline, outline[1:] + outline[:1]):
-        run = math.hypot(x2 - x1, y2 - y1)
-        along = np.array([(x2 - x1) / run, 0, -(y2 - y1) / run])
-        out_way = np.array([-along[2], 0, along[0]])
-        cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
-        if inside(cx + out_way[0] * 0.5, cy - out_way[2] * 0.5, outline):
-            out_way = -out_way
-        if gate3.on_lane_side(cx, cy):
-            continue  # Built in gate3.py.
-
-        def band(material, height, out, tall, deep, extra=0.0):
-            part(material, np.array([cx, height, -cy]) + out_way * out, along, out_way, run + extra, tall, deep)
-
-        band("cream", 34.45, -0.05, 0.9, 0.3, 0.1)
-        band("cap", 34.98, 0.08, 0.16, 0.7, 0.6)
-        band("cap", 33.95, 0.12, 0.14, 0.36, 0.4)
-        band("line", 33.86, 0.2, 0.04, 0.06)
-        for floor in range(1, 10):
-            band("groove", 3 + floor * 3.1, 0.005, 0.05, 0.03)
-        for height in (3.1, 9.2):  # A ledge where the flats begin, and one tying the lowest two floors together.
-            band("cap", height, 0.12, 0.22, 0.34, 0.3)
-        band("line", 9.06, 0.2, 0.035, 0.05)
-    return [boxes("far " + name, items, ELEGANT[name]) for name, items in parts.items()]
-
-
-ELEGANT = {
-    "frame": plain("E white frames", "e4e2dc", 0.4).haze().mat,
-    "surround": plaster("E window surround", "4b3930", 0.06).haze().mat,
-    "cream": FAR_CREAM,
-    "cap": FAR_TRIM,
-    "groove": plain("E floor lines", "8d7f68", 0.8).haze().mat,
-    "line": emitter("E light line", (1, 0.74, 0.42), 7).mat,
-}
-by_block = [[] for _ in solids]
-for pane in far_panes:
-    x, y = pane["m"][12], -pane["m"][14]
-    by_block[min(range(len(solids)), key=lambda i: edge_distance(x, y, solids[i]))].append(pane)
-
-# Block E's side towards the lane is built in full in gate3.py.
-by_block[4] = [p for p in by_block[4] if not gate3.on_lane_side(p["m"][12], -p["m"][14])]
-
-by_block[3] = [p for p in by_block[3] if not blockd.on_front(p["m"][12], -p["m"][14])]  # Block D's front is built in blockd.py.
-
-for block, panes in enumerate(by_block):
-    if block < 2:
-        continue  # Blocks A and B are built whole in blocka.py.
-    trays, rails, trim = [], [], []
-    roof = max(p["m"][13] for p in panes) + 1.4
-    middle = np.mean(solids[block], axis=0)
-    for pane in panes:
-        m = np.array(pane["m"]).reshape(4, 4).T
-        wide = np.linalg.norm(m[:3, 0]) > 2
-        if not wide:
-            continue
-        along = m[:3, 0] / np.linalg.norm(m[:3, 0])
-        out_way = np.array([-along[2], 0, along[0]])
-        if inside(m[0, 3] + out_way[0], -(m[2, 3] + out_way[2]), solids[block]):
-            out_way = -out_way
-
-        def part(u, y, o, w, h, d):
-            matrix = np.eye(4)
-            matrix[:3, 0], matrix[:3, 1], matrix[:3, 2] = along * w, [0, h, 0], out_way * d
-            matrix[:3, 3] = m[:3, 3] + along * u + out_way * o + [0, y, 0]
-            return {"m": matrix.T.ravel().tolist(), "c": "ffffff"}
-
-        trays += [part(0, -1.15, 0.55, 3, 0.7, 1.1)]
-        rails += [part(0, -0.02, 1.06, 2.9, 0.07, 0.06)]
-        rails += [part(-1.4 + 0.28 * i, -0.4, 1.06, 0.045, 0.75, 0.045) for i in range(11)]
-        if m[1, 3] < 5.5:
-            tall = roof - 3
-            rise = 3 + tall / 2 - m[1, 3]
-            trim += [part(side * 1.75, rise, 0.55, 0.5, tall, 1.15) for side in (-1, 1)]
-            trim += [part(0, roof + 0.6 - m[1, 3], 0.4, 4.5, 1.7, 1.7)]
-    block_parts[block] += [o for o in (
-        boxes("far dark", [p for p in panes if p["c"] == "1a2130"], FAR_DARK),
-        # Block E's rooms have curtains and warm light, like Block F's.
-        boxes("far lit", [{**p, "c": rng_rooms.choice(("ffcf78", "ffdc9a", "ffe7b8"))} if block == 4 else p for p in panes if p["c"] != "1a2130"], LIT_GLASS if block == 4 else FAR_LIT, True),
-        boxes("far trays", trays, FAR_CREAM),
-        boxes("far rails", rails, FAR_RAIL),
-        boxes("far trim", trim, FAR_TRIM),
-    ) if o]
-    if block == 4:
-        block_parts[block] += dress(panes, solids[block], roof)
-    shed = [5, 0, 0, 0, 0, 2.6, 0, 0, 0, 0, 4, 0, float(middle[0]), roof + 1.2, float(-middle[1]), 1]
-    if block != 3 and inside(middle[0], middle[1], solids[block]):
-        block_parts[block].append(boxes("roof shed", [{"m": shed, "c": "ffffff"}], FAR_TRIM))
 
 # Rooftop sign, on the corner nearest Block E and turned towards the lane, as in the photos from Block D:
 # the name in warm letters, "Apna Awas" in red above it and the blue house logo on top.
@@ -971,7 +878,7 @@ while houses < 1500:
         continue
     houses += 1
     house_spots.append((x, y))
-    if distance > 185:
+    if distance > 230:
         far_houses.add(x, y, distance)
     else:
         # The camera passes through this ring, so each house can be hidden on its own.
@@ -987,14 +894,14 @@ for x, y, turn in roads.frontages():
     if min(math.hypot(x - a, y - b) for a, b in row_houses or [(1e9, 0)]) < 13.5 or min(math.hypot(x - a, y - b) for a, b in house_spots) < 19:
         continue
     row_houses.append((x, y))
-    if distance > 185:
+    if distance > 230:
         far_houses.add(x, y, distance, turn)
     else:
         single = Houses()
         single.add(x, y, distance, turn)
         near_houses.append(((x, y), single.build()))
 # Between the lane and Block C's wall there is no house (the user's mark on the view from gate 3, 27 December).
-OPEN_GROUND = [(-101, 15), (-88.5, 15), (-88.5, 30), (-83, 56), (-90, 56), (-101, 33)]
+OPEN_GROUND = [(-101, 15), (-84, 15), (-83, 56), (-90, 56), (-112, 33)]
 for house in [h for h in near_houses if inside(*h[0], OPEN_GROUND)]:
     near_houses.remove(house)
     for part in house[1]:
@@ -1116,8 +1023,10 @@ club_materials["glow"] = emitter("side door", (1, 0.86, 0.66), 0.3).mat
 club_materials["jaali"] = club_materials["stone"]
 club_materials["steel"] = club_materials["dark"]
 metal_letters = plain("metal letters", "e4e6e8", 0.3, 0.5).mat
+before_club = set(scene.collection.objects)
 clubhouse.build(boxes, club_materials, LIT_GLASS, dark_glass().mat, lamp, place,
                 lambda text, size, spot, turn: emissive_text(text, size, metal_letters, spot, 0.03, turn, "C:/Windows/Fonts/arialbd.ttf"))
+club_parts = list(set(scene.collection.objects) - before_club)
 
 # The lane between Blocks D, E and F, and the drive. Whatever was planted there makes way first;
 # doing it here leaves the random placing of everything else as it was.
@@ -1378,6 +1287,8 @@ for obj in list(scene.collection.objects):
             cut_out(obj, [parking.fit(x, y, corners) for x, y in ((west, south), (east, south), (east, north), (west, north))])
     if obj.name.startswith(("land", "ground ffffff")):
         cut_out(obj, around.basement())
+    if obj.name.startswith("land"):
+        cut_out(obj, roads.LAKE[::-1])  # The steps go down to the water.
     if obj.name.startswith("ground ffffff"):
         # The paving on the plan reaches past today's boundary walls: along the drive and round the club house.
         cut_out(obj, [(-9.8, -30), (34, -30), (34, -19.1), (-9.8, -19.1)])
@@ -1390,10 +1301,13 @@ gate3.build(boxes, add_mesh, plant, PALMS, BUSHES, {
     "iron": lane_materials["iron"],
     "skirting": plaster("dark stone", "4a4541", 0.12).mat,
     "stone": tiles("stone panels", "b3aa98").mat,
-    "marble": plaster("temple marble", "e9dcc8", 0.05).mat,
-    "door": plain("temple door", "7a3416", 0.45).mat,
+    "marble": plaster("temple stone", "e9cdc2", 0.05).mat,
+    "door": plain("temple door", "7d4a22", 0.45).mat,
+    "panel wood": plain("temple door carving", "a87340", 0.45).mat,
+    "granite": parking_materials["granite"],
+    "shrine": emitter("temple shrine", (1, 0.76, 0.42), 1.6).mat,
     "gold": plain("temple gold", "c98a34", 0.35, 0.6).mat,
-    "temple glow": emitter("temple lamp", (1, 0.78, 0.42), 9).mat,
+    "temple glow": emitter("temple lamp", (1, 0.60, 0.14), 5).mat,
     "plaza": tiles("temple steps", "b9b0a2").mat,
     "ledge": plaster("block c ledge", "4a4541", 0.12).mat,
     "red": plaster("grooved panel", "8f4a3c", 0.08).mat,
@@ -1403,7 +1317,7 @@ gate3.build(boxes, add_mesh, plant, PALMS, BUSHES, {
     "E bay": emitter("parking bay", (1, 0.95, 0.86), 0.55).mat,
     "E wall": FAR_CREAM,
     "E lit": LIT_GLASS,
-    "E trim": FAR_TRIM,
+    "E trim": E_TRIM,
     "E rails": FAR_RAIL,
     "E frame": plain("far frame", "d9d6cf", 0.4).mat,
     "E ac": plain("far cooler", "cfd2d4", 0.5).mat,
@@ -1440,18 +1354,24 @@ around_materials = {
     "cream brick": courses("dark pier brick", "5a4238", 0.3, 0.09, 0.4).mat,
     "wall stone": courses("grey wall stone", "8f897f", 0.6, 0.16, 0.6).mat,
     "mosaic": tiles("basin mosaic", "3c3834").mat,
-    "path": tiles("temple path tiles", "7d8084").mat,
+    "path": granite_mix("temple path granite").mat,
+    "lawn": lawn,
+    "red brick": courses("red brick posts", "9c3f2c", 0.24, 0.075, 0.5).mat,
     "runner": plaster("temple runner", "4b443d", 0.1).mat,
     "bench wood": plain("bench slats", "b98d5a", 0.5).mat,
     "pink": tiles("pink brick", "a8674c").mat,
     "clay": tiles("cottage roof", "a8432f").mat,
     "red post": plaster("red posts", "a8432f", 0.1).mat,
-    "pot": plaster("clay pot", "b98f7e", 0.1).mat,
+    "pot": plaster("pink pot", "cf9d96", 0.1).mat,
+    "trunk": plaster("tree trunk pipe", "56302a", 0.3).mat,
+    "waste green": plain("wet waste sign", "2f7d3f", 0.5).mat,
+    "waste blue": plain("dry waste sign", "2348a0", 0.5).mat,
+    "concrete": plaster("bare concrete wall", "85827b", 0.35).mat,
     "frond": plain("areca leaves", "4f7f1f", 0.5).mat,
     "cover": plaster("drain cover", "4d4f52", 0.3).mat,
     "cover edge": plain("drain cover edge", "1c1c1e", 0.6).mat,
     "lit room": lit_room("room behind a window", 0.8, True).mat,
-    "lantern": emitter("lantern", (1, 0.88, 0.75), 14).mat,
+    "lantern": emitter("lantern", (1, 0.58, 0.13), 2.6).mat,
     "glow": emitter("wall lamp", (1, 0.82, 0.55), 30).mat,
 }
 sign_white = plain("sign letters", "f1f1ec", 0.4).mat
@@ -1463,7 +1383,7 @@ blockd.build(boxes, add_mesh, plant, PALMS, BUSHES, {
     **{name: around_materials[name] for name in ("frame", "bay floor", "white", "skirt", "shade", "iron", "red", "pot", "glow", "paving")},
     "cream": FAR_CREAM, "trim": plaster("block D trim", "65513f", 0.1).haze().mat, "brown": plaster("block D piers", "5b4d42", 0.1).haze().mat,
     "cap": plaster("roof coping", "857b6d", 0.12).haze().mat, "slab": plaster("roof slab", "a8a297", 0.25).haze().mat,
-    "terrace": tiles("block D terrace", "9d8578").mat, "glass": dark_glass().mat, "lit": FAR_LIT,
+    "terrace": tiles("block D terrace", "9d8578").mat, "glass": DARK_GLASS, "lit": LIT_GLASS,
 }, place, lambda text, size, spot, turn: emissive_text(text, size, sign_ink, spot, 0.03, turn), parked, lamp)
 for obj in set(scene.collection.objects) - outdoors:
     for letter, block in (("C", 2), ("D", 3), ("E", 4)):
@@ -1481,7 +1401,11 @@ roads.build(boxes, add_mesh, plant, TREES, PALMS, BUSHES, {
     "drive setts": paving("drive setts", turn=roads.WAY_1).mat,
     "cut metal": plaster("pale cut metal", "ddd6c6", 0.05).mat,
     "post grey": plain("number plate", "a9b0b3", 0.4).mat,
-    "bank": SITE_MATERIALS["8a7668"],
+    "promenade": courses("lake walk", "8a7a68", 0.2, 0.1, 0.7, True).haze().mat,
+    "tread": plaster("red lake steps", "8f3f3a", 0.3).haze().mat,
+    "riser": plaster("cream lake steps", "d9cda4", 0.35).haze().mat,
+    "mud": plaster("lake shore", "3b352a", 0.5).haze().mat,
+    "mural": painting("lake murals", os.path.join(here, "murals.jpg")).mat,
     "water": SITE_MATERIALS["1f6f93"],
     "paving": SITE_MATERIALS["ffffff"],
     "street": plaster("road concrete", "8d877e", 0.3, 0).haze().mat,
@@ -1492,6 +1416,7 @@ roads.build(boxes, add_mesh, plant, TREES, PALMS, BUSHES, {
     "pole": plaster("concrete pole", "8f8b84", 0.2).mat,
     "post": plaster("blue post", "3f86b8", 0.12).mat,
     "clad": courses("gate cladding", "8a7768", 1.2, 0.18, 0.3).mat,
+    "pier": plaster("gate pillar", "b9b1a3", 0.06).mat,
     "groove": plaster("gate groove", "5a4638", 0.08).mat,
     "brown": plaster("gate top", "5b4334", 0.08).mat,
     "stone": courses("gate stone", "b8a888", 0.4, 0.15, 0.5).mat,
@@ -1509,12 +1434,16 @@ roads.build(boxes, add_mesh, plant, TREES, PALMS, BUSHES, {
         ("blue", "5b93b5"), ("green", "6f9c6a"), ("cream", "d8cba8"), ("ochre", "c79a4e"), ("pink", "c08a86"))},
 }, lamp, parked, lambda text, size, spot, turn, ink=None: emissive_text(text, size, sign_ink if ink else metal_letters, spot, 0.004 if ink else 0.03, turn, "C:/Windows/Fonts/arialbd.ttf"), place)
 
+for obj in [o for o in scene.collection.objects if o.name.startswith("road bank")]:
+    cut_out(obj, roads.BANK[::-1])  # The grass beside Pragati Path ends at the lake's walk.
+
 block_a = {
-    "plaster": plaster("blocks A and B", "cdb897", 0.2).haze().mat, "tan": plaster("A frames", "74583f", 0.08).haze().mat,
+    "plaster": plaster("blocks A and B", "e2cfab", 0.06).haze().mat, "tan": plaster("A frames", "704f38", 0.06).haze().mat,
     "tan wall": plaster("A lower corner", "94704f", 0.15).haze().mat, "rust": plaster("A recess", "846757", 0.16).haze().mat,
     "trim": plaster("A mouldings", "4d3a32", 0.06).haze().mat, "ribs": plaster("A ribbed strip", "5a3a34", 0.08).haze().mat,
     "rib edge": plain("A rib edges", "3a2724", 0.7).haze().mat, "back": plaster("A balcony wall", "c9b594", 0.08).haze().mat,
-    "dark": plain("A window frames", "2a2320", 0.45).haze().mat, "iron": FAR_RAIL, "glass": FAR_DARK, "lit": FAR_LIT,
+    "dark": plain("A window frames", "2a2320", 0.45).haze().mat, "iron": FAR_RAIL, "glass": DARK_GLASS, "lit": LIT_GLASS,
+    "led": strip, "bulb": bulb, "bracket": bracket,
     "shade": plain("A shade", "15120f", 0.8).haze().mat, "white": around_materials["white"], "skirt": around_materials["skirt"],
     "bay floor": around_materials["bay floor"], "cover cloth": plaster("car cover", "3a3b3f", 0.2).mat,
     "shutter": plain("shutter", "8d9296", 0.45, 0.5).mat, "tank": plain("roof tank", "1b1c1f", 0.5).haze().mat,
@@ -1522,15 +1451,50 @@ block_a = {
     **{f"board {i}": plaster(f"shop board {i}", tone, 0.05).mat for i, tone in enumerate(("2f3a36", "5b2f2a", "2b3445"))},
     "awning a": plaster("awning light", "d9cdb8", 0.12).mat, "awning b": plaster("awning dark", "a88f78", 0.12).mat,
 }
-for block, outline in enumerate((blocka.A, blocka.B)):
+block_a["blind"] = plain("green blind", "2f6b3a", 0.7).haze().mat
+for obj in [o for o in block_parts[2] if not (o.name.startswith("C ") or o.get("C"))]:  # Block C's old walls; its parking level stays.
+    block_parts[2].remove(obj)
+    bpy.data.objects.remove(obj)
+for block, outline, options in ((0, blocka.A, {"faces": blocka.A_SIDES}), (1, blocka.B, {"faces": blocka.B_SIDES, "floors": 6, "split": 3})):
     bpy.data.objects.remove(block_parts[block][0])
     already = set(scene.collection.objects)
     blocka.build("AB"[block], outline, boxes, add_mesh, plant, PALMS, BUSHES, block_a, lamp, place,
-                 lambda text, size, spot, turn: emissive_text(text, size, sign_ink, spot, 0.03, turn), parked, shops=block == 0)
+                 lambda text, size, spot, turn: emissive_text(text, size, sign_ink, spot, 0.03, turn), parked, shops=block == 0, **options)
     block_parts[block][:] = set(scene.collection.objects) - already
     for obj in block_parts[block]:
-        if obj.type == "LIGHT":
+        if obj.type == "LIGHT" and not obj.get("night"):
             obj.data["indoors"] = True
+block_words = lambda text, size, spot, turn: emissive_text(text, size, sign_ink, spot, 0.03, turn)
+for block, outline, options in (
+    (2, blocka.C, {"split": 3, "faces": blocka.C_SIDES}),
+    (3, [gate3.ground(*p) for p in (blockd.LEFT, blockd.RIGHT, blockd.FAR_RIGHT, blockd.FAR_LEFT)], {"faces": (None, "long", "short", None), "whole": False}),
+):
+    already = set(scene.collection.objects)
+    blocka.build("ABCD"[block], outline, boxes, add_mesh, plant, PALMS, BUSHES, block_a, lamp, place, block_words, parked, floors=6, **options)
+    block_parts[block] += set(scene.collection.objects) - already
+# Block E's five other sides, its roof and the lights Block F has, wherever its front has none yet.
+e_ring = block_shapes["E"]["corners"]
+already = set(scene.collection.objects)
+blocke.build(e_ring, boxes, {
+    "wall": FAR_CREAM, "trim": E_TRIM, "cap": plaster("E roof edge", "5b5149", 0.08).haze().mat, "back": block_a["back"], "glass": DARK_GLASS,
+    "lit": LIT_GLASS, "rails": FAR_RAIL, "dark": block_a["dark"], "white": plain("E white frames", "e4e2dc", 0.4).haze().mat,
+    "ac": plain("far cooler", "cfd2d4", 0.5).mat, "frosted": FAR_LIT, "led": strip,
+}, lamp, place)
+block_parts[4] += set(scene.collection.objects) - already
+already = set(scene.collection.objects)
+standing = [tuple(o.location)[:2] for o in block_parts[4] if o.type == "LIGHT" and o.data.type == "SPOT"]
+e_lights = {}
+
+
+def e_box(material, x, y, turn, wide, deep, low, high):
+    c, s = math.cos(turn), math.sin(turn)
+    e_lights.setdefault(material, []).append({"m": [c * wide, 0, -s * wide, 0, 0, high - low, 0, 0, -s * deep, 0, -c * deep, 0, x, (low + high) / 2, -y, 1], "c": "ffffff"})
+
+
+lights.tall_block([blocka.Side(a, b, -1, e_box) for a, b in zip(e_ring, e_ring[1:] + e_ring[:1])], gate3.TOP, lamp, place, standing)
+for part, items in e_lights.items():
+    boxes(f"E {part}", items, block_a[part])
+block_parts[4] += set(scene.collection.objects) - already
 for obj in [o for o in tall_plants if any(inside(o.location.x, o.location.y, area) for area in (blocka.around(blocka.A, 2.5), blocka.around(blocka.B, 2.0), *roads.PAVED))]:
     tall_plants.remove(obj)
     bpy.data.objects.remove(obj)
@@ -1688,12 +1652,25 @@ scene.view_settings.view_transform = "AgX"
 scene.view_settings.look = "AgX - Medium High Contrast"
 scene.view_settings.exposure = 1.0
 
+turning = None  # The block being circled, if any.
+BLOCK_ROOMS = {}
+
+
+def light_rooms(glass):
+    """Puts one kind of glass in every window of Block F, or of the block being circled."""
+    if turning is None:
+        switchable.data.materials[0] = glass
+        return
+    for obj, dark in BLOCK_ROOMS[turning]:
+        obj.data.materials[0] = ALL_LIT if glass is LIT_GLASS else dark
+
+
 whole_day = None
 if look == "hours":
     import hours
 
     fixed_sun = True
-    whole_day = hours.Day(scene, dusk, int(samples), (DARK_GLASS, LIT_GLASS), lambda glass: switchable.data.materials.__setitem__(0, glass), progress)
+    whole_day = hours.Day(scene, dusk, int(samples), (DARK_GLASS, LIT_GLASS), light_rooms, progress)
     switchable.lightgroup = "rooms"
 else:
     fixed_sun = looks.apply(look, scene, dusk)
@@ -1727,7 +1704,7 @@ def clear_the_way(flight=None):
     """Hides the same trees and houses in every flight, so none vanish halfway."""
     look_from(math.radians(turn_settings["startAngle"]))
     show_blocks([1] * len(block_parts), faded=True)
-    lines = [(Vector(v["position"]), Vector(v["target"])) for v in views["blocks"].values()]
+    lines = [(Vector(views["blocks"]["Club"]["position"]), Vector(views["blocks"]["Club"]["target"]))]  # The one place with a flight.
     if flight == "Club":
         spot = Vector(views["blocks"]["Club"]["target"])
         # Trees right outside its wall would cover the ground floor from one side or another.
@@ -1783,6 +1760,106 @@ def round_club(i):
         obj.visible_camera = behind
 
 
+def gather_neighbours():
+    """What may stand between the camera and Blocks A to E: a name, an outline, a height and the objects."""
+    bpy.context.view_layer.update()
+    # The temple and the name wall came with Block E's front, but they stay when it goes.
+    temple = Vector(gate3.ground(*gate3.TEMPLE))
+    staying = ("gate plaza", "gate marble", "gate door", "gate gold", "gate temple glow", "gate stone", "gate skirting", "spire", "finial")
+
+    def stays(obj):
+        return obj.name.startswith(staying) or (obj.type == "LIGHT" and (obj.location.to_2d() - temple).length < 5) or (obj.type == "FONT" and "BLOCK" not in obj.data.body)
+
+    kept = [o for o in block_parts[4] if stays(o) and not o.name.startswith(("gate stone", "gate skirting")) and o.type != "FONT"]
+    pots = [o for o in scene.objects if o.type == "MESH" and o.data.name in plants and o.location.z > 2.5]
+    found = []
+    for i, (name, shape) in enumerate(block_shapes.items()):
+        ring = np.array(shape["corners"])
+        wider = ring.mean(0) + (ring - ring.mean(0)) * 1.2
+        own = [o for o in block_parts[i] if name != "E" or not stays(o)]
+        own += [o for o in pots if o not in own and within(np.array(o.location)[None, :2], wider)[0]]  # Plants on its balconies and terraces.
+        found.append((name, ring, 4.5 + shape["floors"] * shape["floorHeight"], own))
+    found.append(("temple", np.array([(temple.x + a, temple.y + b) for a, b in ((-3, -3), (3, -3), (3, 3), (-3, 3))]), 11.0, kept))
+    roof_garden = [o for o in scene.objects if o.type == "MESH" and o.data.name in plants and abs(o.matrix_world.translation.x) < 29
+                   and abs(o.matrix_world.translation.y) < 14.5 and o.matrix_world.translation.z > 3]
+    found.append(("F", np.array(turn_settings["tower"]["corners"]), 44.0, find_tower() + roof_garden))
+
+    def around(parts):
+        parts = [o for o in parts if o.type != "LIGHT"]
+        corners = np.array([obj.matrix_world @ Vector(c) for obj in parts for c in obj.bound_box])
+        (x1, y1, _), (x2, y2, top) = corners.min(0), corners.max(0)
+        return np.array([(x1, y1), (x2, y1), (x2, y2), (x1, y2)]), float(top)
+
+    found.append(("Club", *around([o for o in club_parts if o.type == "MESH" and o.dimensions.z > 5]), club_parts))
+    for (x, y), parts in near_houses:
+        found.append(("house", *around(parts), parts))
+    for obj in tall_plants:
+        found.append(("tree", *around([obj]), [obj]))
+    return found
+
+
+def within(points, outline):
+    """Which points lie inside an outline; points may have any number of leading dimensions."""
+    x, y = points[..., 0], points[..., 1]
+    result = np.zeros(x.shape, bool)
+    for (x1, y1), (x2, y2) in zip(outline, np.roll(outline, -1, 0)):
+        if y1 != y2:
+            result ^= ((y1 > y) != (y2 > y)) & (x < (x2 - x1) * (y - y1) / (y2 - y1) + x1)
+    return result
+
+
+def round_block(name, i):
+    """View i of the circle round one of Blocks A to E.
+
+    Whatever stands before the block is taken away.
+    """
+    spot = views["blocks"][name]
+    middle, offset = Vector(spot["target"]), Vector(spot["position"]) - Vector(spot["target"])
+    where = middle + Matrix.Rotation(math.tau * i / spot["frames"], 3, "Z") @ offset
+    set_pose((where, (middle - where).to_track_quat("-Z", "Y"), 36 * spot["lens"], 0.0))
+    eye, ahead = np.array(where), np.array((middle - where).to_2d().normalized())
+    outline, tall = np.array(block_shapes[name]["corners"]), 3 + block_shapes[name]["floors"] * block_shapes[name]["floorHeight"]
+    edges = np.concatenate([a + (b - a) * np.linspace(0, 1, 12, False)[:, None] for a, b in zip(outline, np.roll(outline, -1, 0))])
+    goals = np.concatenate([np.c_[edges, np.full(len(edges), z)] for z in (3.5, tall / 2, tall)])
+    steps = np.linspace(0, 0.97, 90)[:, None, None]
+    lines = eye + (goals - eye) * steps
+    front = ((edges - eye[:2]) @ ahead).min()
+    aside = np.array((ahead[1], -ahead[0]))
+    for other, shape, height, parts in NEIGHBOURS:
+        if other == name:
+            hidden = False
+        else:
+            away = shape - eye[:2]
+            depth, side = away @ ahead, np.abs(away @ aside)
+            pictured = ((depth > 0) & (side < np.maximum(depth, 0) * 0.55 + 8)).any()
+            if other in ("house", "tree"):  # Houses and trees go as soon as they stand on the near side.
+                hidden = pictured and depth.min() < front - 3
+            else:
+                blocked = (within(lines, shape) & (lines[..., 2] < height)).any(0).mean()
+                hidden = blocked > 0.04 or (pictured and depth.min() < front * 0.6) or np.linalg.norm(away, axis=1).min() < 14
+            if other == "temple":  # Low enough to look over, but it would cut into Block D's corner.
+                hidden = name == "D" and pictured and depth.min() < front
+        for obj in parts:
+            if other == "tree":
+                obj.visible_camera = not bool(hidden)  # Its shadow stays.
+            else:
+                obj.hide_render = bool(hidden)  # A building would leave a black patch where no light reaches the ground.
+
+
+def ready_for_blocks():
+    """Everything stands; round_block then hides what is in the way."""
+    global NEIGHBOURS
+    show_blocks([1] * len(block_parts), faded=True)
+    for obj in [*tall_plants, *(o for _, parts in near_houses for o in parts)]:
+        obj.hide_render = False
+    NEIGHBOURS = gather_neighbours()
+    for i, name in enumerate(block_shapes):
+        BLOCK_ROOMS[name] = [(o, o.data.materials[0]) for o in block_parts[i] if o.type == "MESH" and len(o.data.materials) and o.data.materials[0].name.startswith(("dark glass", "curtained glass"))]
+        for obj, _ in BLOCK_ROOMS[name]:
+            obj.lightgroup = "rooms"  # Dark glass gives no light of its own, so this only counts once the rooms are lit.
+        print(name, "windows", [o.name for o, _ in BLOCK_ROOMS[name]])
+
+
 def find_tower():
     """Everything above the ground that belongs to Block F and nothing else."""
     bpy.context.view_layer.update()  # Until then, new objects still count as standing at the middle.
@@ -1796,11 +1873,11 @@ def find_tower():
     return found
 
 
-def save(name):
+def save(name, glow=False):
     path = os.path.join(os.path.abspath(out), name)
     if whole_day:
         if not os.path.exists(path[:-4] + ".json"):
-            whole_day.render(path[:-4])
+            whole_day.render(path[:-4], glow)
         return
     if os.path.exists(path):
         return
@@ -1942,6 +2019,15 @@ if kind == "aerial":
         set_pose((where, (middle - where).to_track_quat("-Z", "Y"), 36 * views["sky"]["lens"], 0.0))
         save(f"sky-{i:02d}.png")
     sys.exit(0)
+if kind == "around" and names[:1] and names[:1] in "ABCDE":
+    # Blocks A to E from every side; every second view also with all rooms lit, for the chosen floor.
+    ready_for_blocks()
+    letters, _, some = names.partition(",")
+    for turning in letters:
+        for i in [int(n) for n in some.split(",")] if some else range(views["blocks"][turning]["frames"]):
+            round_block(turning, i)
+            save(f"{turning.lower()}-{i:02d}.png" if i else f"{turning}.png", glow=i % turn_settings["litEvery"] == 0)
+    sys.exit(0)
 if kind == "around":
     # The club house from every side, like the tower.
     clear_the_way("Club")
@@ -1949,6 +2035,17 @@ if kind == "around":
     for i in [int(n) for n in names.split(",")] if names else range(views["blocks"]["Club"]["frames"]):
         round_club(i)
         save(f"club-{i:02d}.png" if i else "Club.png")
+    sys.exit(0)
+if kind == "shape" and names == "blocks":
+    import shape
+
+    ready_for_blocks()
+    hidden = []
+    for turning in block_shapes:
+        for i in range(views["blocks"][turning]["frames"]):
+            round_block(turning, i)
+            hidden.append({o.name for o in scene.objects if o.hide_render or not o.visible_camera})
+    shape.write(os.path.join(here, "..", "public", "views", "shape-blocks.bin.gz"), scene, bpy.context.evaluated_depsgraph_get(), plants, hidden)
     sys.exit(0)
 if kind == "shape":
     import shape

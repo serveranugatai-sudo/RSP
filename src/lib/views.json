@@ -3,11 +3,11 @@
   "fps": 30,
   "sky": { "position": [70, -205, 170], "target": [-28, 4, 2], "lens": 1.0, "frames": 36 },
   "blocks": {
-    "A": { "position": [-28, -118, 44], "target": [-80, -42, 9], "lens": 1.2 },
-    "B": { "position": [-8, -84, 48], "target": [-62, -10, 10], "lens": 1.25 },
-    "C": { "position": [-22, -58, 84], "target": [-64, 28, 12], "lens": 1.25 },
-    "D": { "position": [56, 8, 50], "target": [-20, 61, 10], "lens": 1.2 },
-    "E": { "position": [-93.8, 85.2, 23], "target": [-46.4, 41.4, 17.5], "lens": 0.9, "seconds": 3, "orbit": "clockwise" },
+    "A": { "position": [-165.1, -82.7, 17], "target": [-84.8, -46.9, 10.5], "lens": 1.2, "frames": 36 },
+    "B": { "position": [-139.7, -38.8, 17], "target": [-63, -10, 12], "lens": 1.15, "frames": 36 },
+    "C": { "position": [-115.2, -44.4, 19], "target": [-66, 28.5, 12], "lens": 1.2, "frames": 36 },
+    "D": { "position": [-36.8, -11.0, 19], "target": [-22, 61.5, 12], "lens": 1.2, "frames": 36 },
+    "E": { "position": [-84.8, -36.1, 24], "target": [-38, 36, 18], "lens": 1.05, "frames": 36 },
     "Club": { "position": [27.3, -34.9, 16], "target": [51.7, 4.1, 8], "lens": 0.95, "orbit": "clockwise", "frames": 36 }
   }
 }

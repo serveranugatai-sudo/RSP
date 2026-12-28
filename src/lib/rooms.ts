@@ -30,6 +30,8 @@ export interface Rooms {
   turnBy(angle: number): void;
   /** Turns gently to a heading, unless the viewer takes over. */
   face(heading: number): void;
+  /** Pans on by itself, in radians a second, until told 0. */
+  drift(rate: number): void;
   destroy(): void;
 }
 
@@ -104,6 +106,7 @@ export function createRooms(options: { canvas: HTMLCanvasElement; url?(small: bo
   let [heading, pitch, zoom] = [0, 0, 1];
   let goal = { heading: 0, pitch: 0, zoom: 1 };
   let gentle = false;
+  let drifting = 0;
   let request = 0;
   let last = 0;
   const fingers = new Map<number, { x: number; y: number }>();
@@ -213,13 +216,14 @@ export function createRooms(options: { canvas: HTMLCanvasElement; url?(small: bo
         done(true);
       }
     } else {
+      goal.heading += drifting * dt;
       const k = reducedMotion ? 1 : 1 - Math.exp(-dt * (gentle ? 2.6 : 12));
       heading += (goal.heading - heading) * k;
       pitch += (goal.pitch - pitch) * k;
       zoom += (goal.zoom - zoom) * k;
     }
     draw();
-    if (walk || Math.abs(goal.heading - heading) + Math.abs(goal.pitch - pitch) + Math.abs(goal.zoom - zoom) > 0.0004) wake();
+    if (walk || drifting || Math.abs(goal.heading - heading) + Math.abs(goal.pitch - pitch) + Math.abs(goal.zoom - zoom) > 0.0004) wake();
   }
 
   function wake() {
@@ -343,6 +347,10 @@ export function createRooms(options: { canvas: HTMLCanvasElement; url?(small: bo
     face(to) {
       gentle = true;
       goal.heading = near(to, heading);
+      wake();
+    },
+    drift(rate) {
+      drifting = reducedMotion ? 0 : rate;
       wake();
     },
     turnBy(angle) {

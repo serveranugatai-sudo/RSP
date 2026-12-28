@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Camera } from '../lib/camera';
-  import places from '../lib/places.json';
+  import grounds from '../lib/grounds.json';
+  import places from '../lib/outlines.json';
 
   /** The blocks from above, north up, with a beam that shows where the picture is taken from. */
   let { current, pointed, camera, onpoint, onpick }: {
@@ -14,9 +15,10 @@
   const MIDDLE = [-20, 2];
   const RIM = 104;
   const REACH = 84;
+  const line = (points: number[][]) => points.map(([x, y]) => `${x - MIDDLE[0]},${MIDDLE[1] - y}`).join(' ');
   const blocks = Object.entries(places).map(([id, { outline }]) => ({
     id,
-    points: outline.map(([x, y]) => `${x - MIDDLE[0]},${MIDDLE[1] - y}`).join(' '),
+    points: line(outline),
     x: outline.reduce((sum, [x]) => sum + x, 0) / outline.length - MIDDLE[0],
     y: MIDDLE[1] - outline.reduce((sum, [, y]) => sum + y, 0) / outline.length,
   }));
@@ -35,6 +37,9 @@
 <!-- The same places are links in the menu, for keyboards and screen readers. -->
 <svg class="map" viewBox="-112 -112 224 224" aria-hidden="true">
   <circle class="ground" r="110" />
+  <polygon class="site" points={line(grounds.site)} />
+  <polygon class="temple" points={line(grounds.temple)} />
+  <polygon class="pool" points={line(grounds.pool)} />
   <path class="cone" d={beam.cone} />
   {#each blocks as { id, points, x, y } (id)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -42,6 +47,9 @@
       <polygon {points} />
       {#if id !== 'Club'}<text {x} y={y + 5.5}>{id}</text>{/if}
     </g>
+  {/each}
+  {#each Object.entries(grounds.gates) as [gate, [x, y]] (gate)}
+    <g class="gate"><circle cx={x - MIDDLE[0]} cy={MIDDLE[1] - y} r="7" /><text x={x - MIDDLE[0]} y={MIDDLE[1] - y + 4}>{gate}</text></g>
   {/each}
   <circle class="eye" cx={beam.x} cy={beam.y} r="6" />
   <text class="north" y="-92">N</text>
@@ -73,6 +81,28 @@
     stroke: var(--bg);
     stroke-width: 2;
     transition: fill 150ms ease-out;
+  }
+  .site {
+    fill: var(--ink);
+    fill-opacity: 0.12;
+    stroke: none;
+  }
+  .temple {
+    fill: var(--color-lamp);
+    stroke: none;
+  }
+  .pool {
+    fill: #4aa7c4;
+    stroke: none;
+  }
+  .gate {
+    pointer-events: none;
+  }
+  .gate circle {
+    fill: var(--color-lamp);
+  }
+  .gate text {
+    font-size: 11px;
   }
   .hot polygon {
     fill: var(--ink);
