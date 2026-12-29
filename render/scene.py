@@ -1212,6 +1212,9 @@ floor_materials = {
     "cream": plaster("ground floor cream", "cdbc9c", 0.08).mat,
     "mould": plaster("window mould", "7d6a52", 0.12).mat,
     "soil": plain("planter soil", "2a2119", 0.9).mat,
+    "end brick": courses("Block F end brick", "6e5049", 0.23, 0.075, 0.45).mat,
+    "red screen": plain("Block F red screen", "8d2b25", 0.5).mat,
+    "end grey": plaster("Block F end wall", "8b8178", 0.1).mat,
     "purple": plain("indoor purple panel", "3a2b45", 0.3).mat,
     "brown": plain("indoor brown panel", "3d2a24", 0.35).mat,
     "wood": plain("desk wood", "4a2618", 0.4).mat,
@@ -1264,6 +1267,8 @@ for obj in set(scene.collection.objects) - outdoors:
         obj.data["indoors"] = True  # These stay on all day.
 
 
+for i in range(24):  # Small shrubs in the planter at Block F's end.
+    plant(BUSHES[i % 3], -24.25 + 0.18 * (i % 2 * 2 - 1), 0.98, 2.7 - i * 0.54, 0.34 + 0.05 * (i * 7 % 4))
 fit_tower(set(scene.collection.objects) - already)
 
 
@@ -1293,6 +1298,17 @@ for obj in list(scene.collection.objects):
         # The paving on the plan reaches past today's boundary walls: along the drive and round the club house.
         cut_out(obj, [(-9.8, -30), (34, -30), (34, -19.1), (-9.8, -19.1)])
         cut_out(obj, [(33, -30), (75, -30), (75, -5.0), (36.8, -1.6), (34.9, -8.5), (33, -16)])
+        # And past the wall by the lake: cut along the wall, then everything on the lake's side goes.
+        shift = Vector((*obj.location.xy, 0))
+        mesh = bmesh.new()
+        mesh.from_mesh(obj.data)
+        for (x1, y1), (x2, y2) in zip(roads.DRIVE_WALL, roads.DRIVE_WALL[1:]):
+            if math.hypot(x2 - x1, y2 - y1) > 0.01:
+                bmesh.ops.bisect_plane(mesh, geom=[*mesh.verts, *mesh.edges, *mesh.faces], plane_co=Vector((x1, y1, 0)) - shift, plane_no=(y2 - y1, x1 - x2, 0))
+        lakeside = [*roads.DRIVE_WALL, roads.LAKE_MIDDLE]
+        bmesh.ops.delete(mesh, geom=[f for f in mesh.faces if inside(f.calc_center_median().x + shift.x, f.calc_center_median().y + shift.y, lakeside)], context="FACES")
+        mesh.to_mesh(obj.data)
+        mesh.free()
 
 
 sign_ink = plain("block sign", "17120e", 0.5).mat
@@ -1450,6 +1466,11 @@ block_a = {
     "roof": plaster("A roof", "a39a8c", 0.3).haze().mat,
     **{f"board {i}": plaster(f"shop board {i}", tone, 0.05).mat for i, tone in enumerate(("2f3a36", "5b2f2a", "2b3445"))},
     "awning a": plaster("awning light", "d9cdb8", 0.12).mat, "awning b": plaster("awning dark", "a88f78", 0.12).mat,
+}
+block_a |= {  # Block B's raised end and the generator behind it.
+    "setts": paving("B slope setts", turn=roads.WAY_1).mat, "slate": parking_materials["slate"], "red": parking_materials["red"],
+    "generator": plain("generator white", "dfe0da", 0.5).mat, "generator blue": plain("generator blue", "2b4f94", 0.45).mat,
+    "generator green": plain("generator green", "2f8f5f", 0.5).mat,
 }
 block_a["blind"] = plain("green blind", "2f6b3a", 0.7).haze().mat
 for obj in [o for o in block_parts[2] if not (o.name.startswith("C ") or o.get("C"))]:  # Block C's old walls; its parking level stays.

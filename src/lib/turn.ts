@@ -79,11 +79,11 @@ const SCENES: Record<TurnOptions<unknown>['scene'], Scene> = {
   F: { frames: settings.frames, camera: towerCamera, row: (frame) => frame, every: settings.every, shape: 'shape' },
   sky: { frames: views.sky.frames, camera: skyCamera, row: () => settings.frames, every: 1, shape: 'shape-sky' },
   Club: { frames: views.blocks.Club.frames, camera: (at) => blockCamera('Club', at), row: (frame) => settings.frames + 1 + frame, every: 1, shape: 'shape-club' },
-  // Blocks A to E share one, their views in that order.
+  // Blocks A to E list their views in that order. Block B's pictures are newer than the others', so it has a file of its own.
   ...(Object.fromEntries(
     Object.keys(blocks).map((id, i) => {
       const { frames } = views.blocks[id as keyof typeof blocks];
-      return [id, { frames, camera: (at: number) => blockCamera(id, at), row: (frame: number) => i * frames + frame, every: 1, shape: 'shape-blocks' }];
+      return [id, { frames, camera: (at: number) => blockCamera(id, at), row: (frame: number) => i * frames + frame, every: 1, shape: id === 'B' ? 'shape-b' : 'shape-blocks' }];
     }),
   ) as Record<keyof typeof blocks, Scene>),
 };

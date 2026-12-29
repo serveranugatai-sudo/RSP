@@ -46,7 +46,24 @@ def rounded(ring):
 MAIN = smooth([moved(*p) for p in MAP["main"]], 1)
 # Gate 1 stands about 8 m before Block A, and the drive keeps 3.4 m from the block's face (photos of 27 December).
 GATE_1, WAY_1 = moved(-111.8, -67.7, True), math.atan2(41.3, 24.5)
-DRIVE = smooth([GATE_1, moved(-107.7, -60.8, True), *(ground(*p) for p in ((288, 251), (325, 254), (362, 246), (402, 229), (434, 206), (448, 182), (445, 150), (440, 115), (440, 80)))], 2)
+# The tall wall between the drive and the lake, as plan pixels from Block A's far end to gate 2: the user's own line on the
+# plan, checked against the photos beside Block B, and the user's word that the way is at least 5 m wide from the planter to the block.
+WALL_LINE = ((286, 237), (318, 240), (352, 231.5), (395, 211), (421, 196.5), (432, 179), (433.5, 160), (430, 130), (427, 84))
+
+
+def beside_wall(far):
+    """The wall's line moved `far` metres towards the blocks."""
+    line = [ground(*p) for p in WALL_LINE]
+    out = []
+    for i, (x, y) in enumerate(line):
+        (x1, y1), (x2, y2) = line[max(i - 1, 0)], line[min(i + 1, len(line) - 1)]
+        long = math.hypot(x2 - x1, y2 - y1)
+        out.append((x + (y2 - y1) / long * far, y - (x2 - x1) / long * far))
+    return out
+
+
+# The drive's edge stays under the planter; on the other side it runs in under the blocks, below their floor.
+DRIVE = smooth([GATE_1, moved(-107.7, -60.8, True), *beside_wall(DRIVE_WIDE / 2 + 0.25)], 2)
 RISE = 0.95  # Gate 1 and Pragati Path before it stand this much above the parking: from the gate Block A's ledge is at eye level.
 _turn = ground(420, -50)  # Where the lane to gate 2 leaves the one to gate 3, north of the lake.
 _lanes = [[moved(*p) for p in line] for line in MAP["lanes"]]
@@ -80,10 +97,8 @@ LAKE = rounded([*(moved(*p) for p in ((-155.5, 17.4),)), *(ground(*p) for p in (
 BANK = widen(LAKE, 3.0)
 LAKE_MIDDLE = sum(p[0] for p in LAKE) / len(LAKE), sum(p[1] for p in LAKE) / len(LAKE)
 
-# The tall wall between the drive and the lake: beside Block A, along Block B's bend and round the curve by Block C to
-# gate 2, as on the plan. It leaves 4 to 5 m between its planter and the pillars.
-DRIVE_WALL = smooth([moved(-113.8, -64.7, True), *(ground(*p) for p in ((286, 239), (322, 241), (357, 234), (397, 215), (424, 199), (434, 180), (434, 150), (430, 110), (427, 84)))], 2)
-_blocks = [ground(*p) for p in ((445, 122), (495, 270), (478, 278), (448, 217), (365, 258), (301, 273), (290, 262), (104, 292))]
+DRIVE_WALL = smooth([moved(-113.8, -64.7, True), *(ground(*p) for p in WALL_LINE)], 2)
+_blocks = [ground(*p) for p in ((445, 122), (495, 270), (473.5, 279.5), (448, 217), (365, 258), (301, 273), (290, 262), (104, 292))]
 # Kept free of houses and wild trees: the way in at gate 1 and Block A's front, and the way in at gate 3.
 CLEAR = ([moved(*p, True) for p in ((-124, -66), (-112, -92), (-70, -104), (-58, -68), (-80, -58), (-99, -48), (-112, -56))], [(-94, 50), (-86, 72), (-74, 66), (-70, 54), (-80, 44)])
 # Paved from the blocks to the planter under the tall wall, and before gate 1. No trees here.
@@ -257,59 +272,78 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, parked,
     # The painted side of the walls towards the lake: pictures of birds, trees, boats, the sun and elephants, one after another.
     painted = 0
 
-    def mural(x, y, turn, long, low, high):
+    def mural(x, y, turn, long, low, high, third=None):
         nonlocal painted
         (cx, cy), n, half = LAKE_MIDDLE, painted, long / 2
-        painted += 1
+        painted += third in (None, 2)
         dx, dy = math.cos(turn), math.sin(turn)
         if (cx - x) * -dy + (cy - y) * dx > 0:  # Seen from the lake, the picture must not be mirrored.
             dx, dy = -dx, -dy
         ox, oy = dy * 0.115, -dx * 0.115
         wall = add_mesh("lake mural", [(x - dx * half + ox, y - dy * half + oy, low), (x + dx * half + ox, y + dy * half + oy, low), (x + dx * half + ox, y + dy * half + oy, high), (x - dx * half + ox, y - dy * half + oy, high)], [(0, 1, 2, 3)], materials["mural"])
         u, v, spots = (n * 5 % 12) % 4 / 4, (n * 5 % 12) // 4 / 3, wall.data.uv_layers.new(name="UVMap").data
-        for corner, (a, b) in enumerate(((0.002, 0.002), (0.248, 0.002), (0.248, 0.331), (0.002, 0.331))):
+        left, right = 0.002, 0.248
+        if third is not None:  # One of three pieces; which end comes first depends on the side it is seen from.
+            k = third if dx * math.cos(turn) + dy * math.sin(turn) > 0 else 2 - third
+            left, right = 0.002 + 0.082 * k, 0.002 + 0.082 * (k + 1)
+        for corner, (a, b) in enumerate(((left, 0.002), (right, 0.002), (right, 0.331), (left, 0.331))):
             spots[corner].uv = (u + a, v + b)
 
     # The tall wall opposite Blocks A, B and C, from the video of the drive under Block C and the photo from gate 1.
-    tall = [spot for spot in along(DRIVE_WALL, 3.0, 1.5)]
+    # Built in pieces of a metre, so that it bends smoothly round the curve; a painting covers three of them.
+    tall = [(x, y, turn) for x, y, turn in along(DRIVE_WALL, 1.0, 0.5)]
+    smoothed = []
+    for i, (x, y, _) in enumerate(tall):  # Each piece points from its neighbour before to the one after.
+        (x1, y1, _), (x2, y2, _) = tall[max(i - 1, 0)], tall[min(i + 1, len(tall) - 1)]
+        smoothed.append((x, y, math.atan2(y2 - y1, x2 - x1)))
+    tall = smoothed
     for i, (x, y, turn) in enumerate(tall):
-            away = 1 if (x - LAKE_MIDDLE[0]) * -math.sin(turn) + (y - LAKE_MIDDLE[1]) * math.cos(turn) > 0 else -1
+        away = 1 if (x - LAKE_MIDDLE[0]) * -math.sin(turn) + (y - LAKE_MIDDLE[1]) * math.cos(turn) > 0 else -1
 
-            def out(d, along=0.0):
-                return x + math.cos(turn) * along - math.sin(turn) * d * away, y + math.sin(turn) * along + math.cos(turn) * d * away
+        def out(d, along=0.0):
+            return x + math.cos(turn) * along - math.sin(turn) * d * away, y + math.sin(turn) * along + math.cos(turn) * d * away
 
-            low = downhill(x, y)  # The planter steps down with the drive; the wall's top stays level.
-            box("panel", x, y, 1.65, 3.12, 3.0, 0.2, turn)
-            mural(x, y, turn, 3.0, 0.25, 3.1)
-            box("brown", *out(0.06), 2.35 + low * 0.35, 3.12, 0.16, 0.3, turn)
+        low, third = downhill(x, y), i % 3  # The planter steps down with the drive; the wall's top stays level.
+        box("panel", x, y, 1.65, 1.1, 3.0, 0.2, turn)
+        mural(x, y, turn, 1.0, 0.25, 3.1, third)
+        box("brown", *out(0.06), 2.35 + low * 0.35, 1.12, 0.16, 0.3, turn)
+        if third == 1:
             box("brown", *out(0.06), 1.3 + low * 0.17, 0.36, 2.1 + low * 0.35, 0.3, turn)
-            box("kerb", x, y, 3.17, 3.14, 0.07, 0.3, turn)
-            curve = i > len(tall) - 12  # By gate 2 the planter is plain brown.
-            box("brown" if curve else "granite", *out(0.42), 0.6 + low / 2, 3.12, 0.8 + low, 0.6, turn)
-            box("skirting", *out(0.43), 0.28 + low, 3.13, 0.2, 0.62, turn)
-            for k in range(7):
-                px, py = out(0.45, -1.3 + k * 0.43)
-                plant(bushes[(i + k) % 3], px, 0.98 + low, -py, 0.42)
-            for up in (3.35, 3.95):
-                box("iron", x, y, up, 3.1, 0.05, 0.05, turn)
-            for k in range(14):
-                box("iron", *out(0, -1.45 + k * 0.22), 3.65, 0.025, 0.85, 0.025, turn)
-            if i % 2 == 0:  # Slim ashoka trees along the walk, each in a black cage.
-                slim = plant(trees[i % 4], *(lambda p: (p[0], 0.2, -p[1]))(out(-1.2)), 1.0)
-                slim.scale.x, slim.scale.y, slim.scale.z = 0.34, 0.34, 1.15
-                cage(*out(-1.2), turn)
-            box("glow", *out(0.2), 2.2 + low * 0.35, 0.14, 0.05, 0.1, turn)  # A small lamp under each beam.
-            if i % 7 == 3:  # Tall lamp posts behind the wall, with an arm to each side.
-                px, py = out(-0.7)
-                box("pole", px, py, 3.9, 0.14, 7.8, 0.14, turn)
-                for side, reach, up in ((1, 2.0, 7.5), (-1, 0.9, 6.9)):
-                    ax, ay = out(-0.7 + side * reach / 2)
-                    box("pole", ax, ay, up, 0.07, 0.07, reach, turn)
-                    hx, hy = out(-0.7 + side * reach)
-                    box("pole", hx, hy, up + 0.04, 0.24, 0.1, 0.7, turn)
-                    box("lamp", hx, hy, up - 0.03, 0.18, 0.04, 0.5, turn)
-                hx, hy = out(1.3)
-                lamp("POINT", place(hx, 7.2, -hy), 1100, (1, 0.8, 0.55), shadow_soft_size=0.2)
+        box("kerb", x, y, 3.17, 1.12, 0.07, 0.3, turn)
+        if i > len(tall) - 62:  # Beside Blocks B and C the planter is brown and hangs out over a plain foot with a black skirting.
+            box("brown", *out(0.44), 0.76 + low / 2, 1.16, 0.5, 0.64, turn)
+            box("kerb", *out(0.44), 1.02 + low / 2, 1.18, 0.05, 0.7, turn)
+            box("panel", *out(0.3), 0.45 + low / 2, 1.12, 0.4 + low, 0.34, turn)
+            box("slate", *out(0.32), 0.36 + low, 1.12, 0.16, 0.34, turn)
+        else:
+            box("granite", *out(0.42), 0.6 + low / 2, 1.14, 0.8 + low, 0.6, turn)
+            box("skirting", *out(0.43), 0.28 + low, 1.15, 0.2, 0.62, turn)
+        for k in range(2 + (third == 1)):
+            px, py = out(0.47, -0.32 + k * 0.4)
+            plant(bushes[(i + k) % 3], px, 1.0 + low, -py, 0.42)
+        for up in (3.35, 3.95):
+            box("iron", x, y, up, 1.06, 0.05, 0.05, turn)
+        for k in range(5):
+            box("iron", *out(0, -0.4 + k * 0.2), 3.7, 0.025, 0.95, 0.025, turn)
+        if i % 6 == 1:  # Slim ashoka trees along the walk, each in a black cage.
+            slim = plant(trees[i // 3 % 4], *(lambda p: (p[0], 0.2, -p[1]))(out(-1.2)), 1.0)
+            slim.scale.x, slim.scale.y, slim.scale.z = 0.34, 0.34, 1.15
+            cage(*out(-1.2), turn)
+        if third == 2:
+            box("glow", *out(0.2, 0.5), 2.2 + low * 0.35, 0.14, 0.05, 0.1, turn)  # A small lamp under each beam.
+        if i % 9 == 7:
+            box("iron", *out(1.0), 0.332, 0.9, 0.012, 0.5, turn)  # Drain covers along its foot.
+        if i % 21 == 10:  # Tall lamp posts behind the wall, with an arm to each side.
+            px, py = out(-0.7)
+            box("pole", px, py, 3.9, 0.14, 7.8, 0.14, turn)
+            for side, reach, up in ((1, 2.0, 7.5), (-1, 0.9, 6.9)):
+                ax, ay = out(-0.7 + side * reach / 2)
+                box("pole", ax, ay, up, 0.07, 0.07, reach, turn)
+                hx, hy = out(-0.7 + side * reach)
+                box("pole", hx, hy, up + 0.04, 0.24, 0.1, 0.7, turn)
+                box("lamp", hx, hy, up - 0.03, 0.18, 0.04, 0.5, turn)
+            hx, hy = out(1.3)
+            lamp("POINT", place(hx, 7.2, -hy), 1100, (1, 0.8, 0.55), shadow_soft_size=0.2)
     for x, y, turn in along(ring, 3.0):
         if min(math.hypot(x - a, y - b) for a, b in DRIVE_WALL) < 9 or near(x, y, 0.3):
             continue  # The tall wall stands here, or a lane.

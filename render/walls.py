@@ -8,6 +8,10 @@ import math
 from gate3 import ground
 from roads import moved
 
+# The garden wall opposite Block E, set back so that three cars fit side by side between the parked row and Block E's
+# planter (the user's photo of 29 December).
+CARS = ((-45.2, 6.8), (-34.2, -2.8))
+
 LINES = {
     # From gate 2 to the bend; around.py has the wall from there past Block C to gate 3.
     "back lane": [ground(470, 88), ground(464, 79)],
@@ -15,7 +19,7 @@ LINES = {
     "gate 3": [(-71.4, 64.4), (-69.9, 58.6)],
     "north": [(-36.9, 54.7), (-26.4, 79.9), (-6.4, 73.0), (-6.4, 69.8), (-9.2, 50.4), (-16.1, 25.0), (-9.8, 21.4), (15.5, 20.9), (17.9, 16.1), (30.6, 14.8), (35.3, 12.5)],
     # From the hedge at gate 1 behind Blocks A and B, along the garden to the play area.
-    "south": [moved(-86.6, -80.6, True), moved(-81.5, -72.5, True), *(ground(*p) for p in ((309, 369), (400, 343), (424, 327), (450, 311))), (-51.4, 3.8), (-43.4, 9.2), (-32.0, -0.6), (-32.2, -6.8)],
+    "south": [moved(-86.6, -80.6, True), moved(-81.5, -72.5, True), *(ground(*p) for p in ((309, 369), (400, 343), (424, 327), (450, 311))), (-51.4, 3.8), (-45.6, 7.7), CARS[0], CARS[1], (-32.2, -6.8)],
 }
 
 

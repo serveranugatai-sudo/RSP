@@ -19,8 +19,9 @@ OPEN = {0: 1.7, 1: 2.95, 2: 1.9, 4: 1.75, 5: 1.6}
 # All three follow the full site plan, whose lines for them are right (the user, 28 December); only Block C's sides
 # towards the temple and Block E come from the photos.
 A = [ground(*p) for p in ((104, 292), (290, 262), (305, 352), (116, 383))]
-# Block B bends round the lake, and its back has a notch where the two halves meet.
-B = [ground(*p) for p in ((301, 273), (365, 258), (448, 217), (478, 278), (413, 312), (408, 307), (391, 315), (394, 329), (318, 345))]
+# Block B bends round the lake, and its back has a notch where the two halves meet. Between its end and Block C two cars
+# can pass each other (the user's photo of 29 December), so its far corner stands 1 m further back than on the plan.
+B = [ground(*p) for p in ((301, 273), (365, 258), (448, 217), (473.5, 279.5), (413, 312), (408, 307), (391, 315), (394, 329), (318, 345))]
 # From the lake side round: the lake, the end by gate 3, the two sides of the inner corner facing gate 3, the
 # end towards the temple, and the side towards Block B.
 C = [(-82.0, 20.5), ground(587, 70), (-59.2, 43.9), (-65.6, 28.4), (-49.7, 17.8), (-52.8, 9.3)]
@@ -635,6 +636,49 @@ def build(name, outline, boxes, add_mesh, plant, palms, bushes, materials, lamp,
         x, y = sides[3].at(12.9, 0.92)
         words(f"BLOCK-{name}", 0.42, place(x, LOW - 0.28, -y), sides[3].facing)
         return finish()
+    raised_from = 1e9
+    if name == "B":  # The end towards Block C stands higher: the paving rises to its pillars (the user's photo of 29 December).
+        rise, raised_from, side = 0.62, drive.long - 5.4, sides[2]
+        far = side.long - 0.05
+
+        def sheet(part, material, points):
+            up = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(points, points[1:] + points[:1]))
+            add_mesh(f"{name} {part}", points if up > 0 else points[::-1], [tuple(range(len(points)))], materials[material])
+
+        sheet("raised floor", "bay floor", [(*side.at(u, out), rise) for u, out in ((0.05, -0.05), (far, -0.05), (far, -4.6), (0.05, -4.6))])
+        sheet("raised floor", "bay floor", [(*side.at(u, out), up) for u, out, up in ((0.05, -4.6, rise), (far, -4.6, rise), (far, -6.0, 0.37), (0.05, -6.0, 0.37))])
+        foot = 0.318
+        sheet("slope", "setts", [(*side.at(u, out), up) for u, out, up in ((0.05, -0.05, rise), (far, -0.05, rise), (far, 2.7, foot), (0.05, 3.2, foot))])
+        sheet("slope", "setts", [(*side.at(u, out), up) for u, out, up in ((0.05, -0.05, rise), (0.05, 3.2, foot), (-1.0, 1.9, foot), (-0.9, -0.05, foot))])
+        sheet("slope", "setts", [(*side.at(u, out), up) for u, out, up in ((far, -0.05, rise), (far + 1.2, -0.05, foot), (far, 2.7, foot))])
+        side.box("slate", -0.02, 0.12, 0.3, rise + 0.02, -5.2, -0.05)  # The dark step towards the drive.
+        for i in range(4):
+            u = 0.4 + i * (side.long - 0.8) / max(2, round(side.long / 4.4))
+            if u < side.long:
+                side.box("skirt", u - 0.24, u + 0.24, rise, rise + 0.28, -0.97, -0.08)
+        round_sign = [(*side.at(0.4 + 0.27 * math.cos(math.tau * i / 24), -0.07), 2.0 + 0.27 * math.sin(math.tau * i / 24)) for i in range(24)]
+        for points in (round_sign, round_sign[::-1]):
+            add_mesh(f"{name} speed sign", points, [tuple(range(24))], materials["red"])
+        for text, size, up in (("SPEED", 0.13, 2.05), ("MAX-10 KM/Hr", 0.068, 1.92)):
+            x, y = side.at(0.4, -0.055)
+            words(text, size, place(x, up, -y), side.facing)
+        # Behind, against the garden wall: the generator on its black plinth, and the red fire pipe.
+        (x1, y1), (x2, y2), (x3, y3) = ground(450, 311), (-51.4, 3.8), ground(500, 299.5)
+        for (xa, ya), (xb, yb) in (((x1, y1), (x2, y2)), ((x2, y2), (x3, y3))):
+            run, turn = math.hypot(xb - xa, yb - ya), math.atan2(yb - ya, xb - xa)
+            mx, my = (xa + xb) / 2 - math.sin(turn) * 0.2, (ya + yb) / 2 + math.cos(turn) * 0.2
+            draw("red", mx, my, turn, run, 0.12, 2.0, 2.12)
+        turn = math.atan2(y3 - y2, x3 - x2)
+        gx, gy = x2 + math.cos(turn) * 1.9 - math.sin(turn) * 1.0, y2 + math.sin(turn) * 1.9 + math.cos(turn) * 1.0
+        draw("slate", gx, gy, turn, 3.3, 1.35, 0.3, 0.6)
+        draw("generator", gx, gy, turn, 3.0, 1.1, 0.62, 1.95)
+        draw("generator blue", gx, gy, turn, 3.06, 1.16, 1.95, 2.05)
+        draw("generator green", gx, gy, turn, 3.01, 1.12, 1.28, 1.34)
+        draw("shade", gx, gy, turn, 0.5, 0.2, 2.05, 2.25)
+        for a, b in ((-1.1, -0.3), (-0.1, 0.8)):
+            mx, my = gx + math.cos(turn) * (a + b) / 2, gy + math.sin(turn) * (a + b) / 2
+            draw("shade", mx, my, turn, b - a + 0.03, 1.105, 0.75, 1.85)
+            draw("generator", mx, my, turn, b - a, 1.115, 0.765, 1.835)
     core = len(outline) == 4 and 5.5 or 4.6  # Stairs, lifts and closed rooms down the middle.
     for a, b in ((7, 15), (22, 29)) + (((36, 43),) if drive.long > 44 else ()):
         drive.box("white", a, b, 0.3, LOW, -core - 5.5, -core)
@@ -648,7 +692,7 @@ def build(name, outline, boxes, add_mesh, plant, palms, bushes, materials, lamp,
             drive.box("cover cloth", u - 0.85, u + 0.85, 0.42, 1.18, -4.7, -0.5)
             drive.box("cover cloth", u - 0.72, u + 0.72, 1.18, 1.75, -3.9, -1.4)
         elif i % 3 != 1:
-            parked(*drive.at(u, -2.7), drive.turn + math.pi / 2 + choose.uniform(-0.03, 0.03), tones[(i * 3) % 7])
+            parked(*drive.at(u, -2.7), drive.turn + math.pi / 2 + choose.uniform(-0.03, 0.03), tones[(i * 3) % 7], *((0.57,) if u > raised_from else ()))
         elif i % 2:
             for k in (-0.5, 0.55):  # Areca palms in white pots by the drive.
                 x, y = drive.at(u + k, -0.35)
