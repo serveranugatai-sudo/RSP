@@ -362,9 +362,21 @@ def build(boxes, add_mesh, materials, lamp, place, car, bike):
         for y in (-10.45, 10.3):
             box("white", x1_, x2_, y, y + 0.15, FLOOR, FLOOR + 0.75)
             box("coping", x1_, x2_, y - 0.03, y + 0.18, FLOOR + 0.75, FLOOR + 0.8)
-    for y1_, y2_ in ((-9.3, -3.8), (-3.0, 0.1), (3.8, 9.3)):
-        box("white", -23.5, -23.35, y1_, y2_, FLOOR, FLOOR + 0.75)
-        box("coping", -23.53, -23.32, y1_, y2_, FLOOR + 0.75, FLOOR + 0.8)
+    # The end towards Block E, from the user's photo of 29 December: a long planter of grey stone before two bays, brick
+    # between red screens in the middle, a closed grey piece, and the way in beyond it.
+    planter = -24.75, -23.75, -3.0, 10.2
+    box("slate", planter[0], planter[1], planter[2], planter[3], 0.3, 0.98)
+    box("coping", planter[0] - 0.04, planter[0] + 0.14, planter[2] - 0.04, planter[3] + 0.04, 0.98, 1.03)
+    box("soil", planter[0] + 0.14, planter[1] - 0.02, planter[2] + 0.1, planter[3] - 0.1, 0.96, 1.0)
+    box("end brick", -23.6, -23.35, 1.05, 2.4, FLOOR, TOP)
+    for y1_, y2_ in ((0.45, 1.05), (2.4, 3.0)):
+        for i in range(5):
+            y = y1_ + i * (y2_ - y1_) / 4
+            box("red screen", -23.55, -23.42, y - 0.025, y + 0.025, FLOOR, TOP)
+        for i in range(17):
+            up = FLOOR + i * TALL / 16
+            box("red screen", -23.55, -23.42, y1_, y2_, up - 0.025, up + 0.025)
+    box("end grey", -23.6, -23.4, -6.3, -3.8, FLOOR, TOP)
     # A low planter starts at the porch's corner and curves round the step to the fourth opening.
     inner = [(14.9, 10.75), (15.55, 10.75), (15.55, 6.72)]
     curve = [(18.4, 6.72), (18.2, 7.4), (17.75, 8.0), (17.2, 8.5), (16.85, 9.2), (16.75, 10.2), (16.65, 11.0), (16.3, 11.45), (15.8, 11.55), (14.9, 11.55)]

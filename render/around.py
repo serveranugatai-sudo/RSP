@@ -7,6 +7,7 @@ import math
 import random
 
 from gate3 import LANE_SIDE, LONGER, ground, ground_back
+from walls import CARS as GARDEN_WALL
 
 BASE = 3.0  # Where Block E's flats begin; below it the parking level is open.
 FLOOR = 0.46
@@ -15,7 +16,7 @@ COURT_WALL = ((632, 47), (653, 135))  # From gate 3 to Block E's front.
 PASSAGE_WALL = ((653, 135), (707, 124))  # Along the way past Block E's front.
 # Speed breakers, wall end first: inside gate 3, past Block E's front, and beside Block E before the mirror corner.
 BREAKERS = (((647.4, 134.4), (629.1, 139.6)), ((663, 133), (667, 158)), ((720, 184), (696, 190)),
-            ((430, 199), (451, 212)), ((436, 146), (454, 143)))  # Then the two by the lake wall: on the curve and beside Block C.
+            ((416.6, 206.4), (427, 227.4)), ((441, 170), (462, 164)))  # Then the two by the lake wall: at Block B's corner and before the curve beside Block C.
 NOOK_WALL = ((707, 124), (724, 203))  # Where that way turns into the lane.
 # The ramp under Block E, "Parking for Block D, E, F": plan x from and to, then y at the top and at the end.
 RAMP = (560.5, 577, 185, 250.5)
@@ -26,7 +27,7 @@ COURT = (((613.5, 182), (629.5, 182), (637.6, 250), (613.5, 254)), ((600, 231), 
 COTTAGE = ((490, 276), (540, 274), (540, 300), (492, 304))
 WAYS = [[ground(*p) for p in area] for area in (
     ((612, 52), (641, 138), (707, 124), (724, 203), (745, 270), (752, 300), (705, 300), (690, 160), (628, 165), (590, 160)),
-    ((550, 166), (642, 180), (642, 254), (552, 262)), COTTAGE)]
+    ((550, 166), (642, 180), (642, 254), (552, 262)), COTTAGE)] + [[(-45.0, 7.0), (-34.1, -2.6), (-30.6, 1.6), (-41.4, 11.2)]]  # The last is the row of cars along the garden wall.
 
 
 def basement():
@@ -332,6 +333,18 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, place, 
             box("post", (x1 + x2) / 2, (y1 + y2) / 2, math.atan2(y2 - y1, x2 - x1), math.hypot(x2 - x1, y2 - y1) + 0.06, 0.06, 2.86, 2.98)
         for px, py, tone, way in ((537.5, 301, "2b3138", wall.turn), (516, 271.5, "f0f1f2", wall.turn + math.pi / 2)):
             car(*ground(px, py), way, tone)
+        # The row along the garden wall, noses towards Block E (the user's photo of 29 December).
+        (x1, y1), (x2, y2) = GARDEN_WALL
+        run, turn = math.hypot(x2 - x1, y2 - y1), math.atan2(y2 - y1, x2 - x1)
+        c, s = math.cos(turn), math.sin(turn)
+        add_mesh("new paving", [(x, y, 0.3135) for x, y in ((x1 + c * a - s * b, y1 + s * a + c * b) for a, b in ((2.6, 0.05), (run + 0.3, 0.05), (run + 0.3, 4.9), (2.6, 4.9)))], [(0, 1, 2, 3)], materials["pink"])
+        add_mesh("new paving", [(x, y, 0.3105) for x, y in ((x1, y1), (x2, y2), (-32.2, -6.8), (-29.5, -3.5), (-41.0, 11.6), (-43.4, 10.3))], [(0, 1, 2, 3, 4, 5)], materials["paving"])
+        for i in range(5):  # The dense trees behind it.
+            along = 1.2 + i * 3.1
+            plant(trees[i % 4], x1 + c * along + s * 2.3, 0.2, -(y1 + s * along - c * 2.3), 0.62 + 0.09 * (i * 2 % 3))
+        for i, tone in enumerate(("1c1d20", "8d9299", "e9ebee", "e2dcc4", "20252c")):
+            along, out = run - 1.2 - i * 2.35, 2.55 + choose.uniform(-0.15, 0.15)
+            car(x1 + c * along - s * out, y1 + s * along + c * out, turn + math.pi / 2 + choose.uniform(-0.04, 0.04), tone)
         car(*ground(591, 175), wall.turn + math.pi / 2, "1c1d20")  # Across the end of the garden.
         # The speed sign on Block C's corner, and bikes where its wings meet.
         corner = Line((538, 255), (495, 270), (540, 300), "C ground")
