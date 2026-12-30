@@ -6,28 +6,27 @@ Places are pixels on the site plan (see gate3.ground), turned into metres on the
 import math
 import random
 
-from gate3 import LANE_SIDE, LONGER, ground, ground_back
+from gate3 import LANE_SIDE, LONGER, by_side, ground, ground_back
 from walls import CARS as GARDEN_WALL
 
 BASE = 3.0  # Where Block E's flats begin; below it the parking level is open.
 FLOOR = 0.46
 E_LANE, E_FLANK, E_FRONT = LANE_SIDE[::-1], ((705, 295), (690, 160)), ((690, 160), (628, 165))
-COURT_WALL = ((632, 47), (653, 135))  # From gate 3 to Block E's front.
-PASSAGE_WALL = ((653, 135), (707, 124))  # Along the way past Block E's front.
+COURT_WALL = ((632, 47), (649, 136))  # From gate 3 to Block E's front.
+PASSAGE_WALL = ((649, 136), (720, 121.4))  # Along the way past Block E's front.
 # Speed breakers, wall end first: inside gate 3, past Block E's front, and beside Block E before the mirror corner.
-BREAKERS = (((647.4, 134.4), (629.1, 139.6)), ((663, 133), (667, 158)), ((720, 184), (696, 190)),
+BREAKERS = (((643.6, 135.2), (625.1, 140.4)), ((663, 133), (667, 158)), ((726.5, 178), (697.5, 183.5)),
             ((416.6, 206.4), (427, 227.4)), ((441, 170), (462, 164)))  # Then the two by the lake wall: at Block B's corner and before the curve beside Block C.
-NOOK_WALL = ((707, 124), (724, 203))  # Where that way turns into the lane.
+NOOK_WALL = ((720, 121.4), (737.5, 203))  # Where that way turns into the lane, 8 m from Block E's wall (the user's measure and photo of 29 December).
 # The ramp under Block E, "Parking for Block D, E, F": plan x from and to, then y at the top and at the end.
-RAMP = (560.5, 577, 185, 250.5)
+RAMP = (565, 580.5, 185, 250.5)  # The drive between its wall and Block C is about 5 m wide (the user's photo of 29 December).
 # The lawn beside it, with the corner towards the temple left out, and the paved court round the temple
 # (measured on the user's photo from Block E's roof); each as two four-sided pieces.
-LAWN = (((584.4, 197), (608, 197), (608, 227.5), (584.4, 227.5)), ((584.4, 227.5), (596.5, 227.5), (596.5, 249.5), (584.4, 249.5)))
+LAWN = (((587.9, 197), (608, 197), (608, 227.5), (587.9, 227.5)), ((587.9, 227.5), (596.5, 227.5), (596.5, 249.5), (587.9, 249.5)))
 COURT = (((613.5, 182), (629.5, 182), (637.6, 250), (613.5, 254)), ((600, 231), (613.5, 231), (613.5, 254), (600, 256.4)))
-COTTAGE = ((490, 276), (540, 274), (540, 300), (492, 304))
 WAYS = [[ground(*p) for p in area] for area in (
-    ((612, 52), (641, 138), (707, 124), (724, 203), (745, 270), (752, 300), (705, 300), (690, 160), (628, 165), (590, 160)),
-    ((550, 166), (642, 180), (642, 254), (552, 262)), COTTAGE)] + [[(-45.0, 7.0), (-34.1, -2.6), (-30.6, 1.6), (-41.4, 11.2)]]  # The last is the row of cars along the garden wall.
+    ((612, 52), (641, 138), (720, 121.4), (737.5, 203), (756, 201.6), (779, 262), (790, 290), (740, 300), (705, 300), (690, 160), (628, 165), (590, 160)),
+    ((550, 166), (642, 180), (642, 254), (552, 262)), )] + [[by_side(-21, 0), by_side(-21, 14), by_side(-13.4, 13.4), GARDEN_WALL[0], GARDEN_WALL[1], (-31, -5), (-28, 8), by_side(0, 0)]]  # The last is the square between Blocks C, E and F.
 
 
 def basement():
@@ -308,7 +307,7 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, place, 
 
     def cottage():
         """The house for wet and dry waste past Block C, its two dark doors towards the drive, and the cars beside it."""
-        wall = Line((527, 280), (529, 303), (580, 290))
+        wall = Line(ground_back(*by_side(-13.1, 9.1)), ground_back(*by_side(-7.0, 9.1)), ground_back(*by_side(-10, 2)))
         deep = 3.7
         wall.box("E plaster", 0, wall.long, 0.3, 2.55, -deep / 2, deep)
         wall.box("coping", -0.08, wall.long + 0.08, 0.3, 0.42, -deep / 2, deep + 0.16)
@@ -331,19 +330,18 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, place, 
         add_mesh("cottage roof", [(*p, 2.95) for p in eaves] + [(*p, 4.15) for p in ridge], [(0, 1, 5, 4), (1, 2, 5), (2, 3, 4, 5), (3, 0, 4), (3, 2, 1, 0)], materials["clay"])
         for (x1, y1), (x2, y2) in zip(eaves, eaves[1:] + eaves[:1]):
             box("post", (x1 + x2) / 2, (y1 + y2) / 2, math.atan2(y2 - y1, x2 - x1), math.hypot(x2 - x1, y2 - y1) + 0.06, 0.06, 2.86, 2.98)
-        for px, py, tone, way in ((537.5, 301, "2b3138", wall.turn), (516, 271.5, "f0f1f2", wall.turn + math.pi / 2)):
-            car(*ground(px, py), way, tone)
+        car(*by_side(-15.0, 11.3), wall.turn + math.pi / 2, "f0f1f2")
         # The row along the garden wall, noses towards Block E (the user's photo of 29 December).
         (x1, y1), (x2, y2) = GARDEN_WALL
         run, turn = math.hypot(x2 - x1, y2 - y1), math.atan2(y2 - y1, x2 - x1)
         c, s = math.cos(turn), math.sin(turn)
-        add_mesh("new paving", [(x, y, 0.3135) for x, y in ((x1 + c * a - s * b, y1 + s * a + c * b) for a, b in ((2.6, 0.05), (run + 0.3, 0.05), (run + 0.3, 4.9), (2.6, 4.9)))], [(0, 1, 2, 3)], materials["pink"])
-        add_mesh("new paving", [(x, y, 0.3105) for x, y in ((x1, y1), (x2, y2), (-32.2, -6.8), (-29.5, -3.5), (-41.0, 11.6), (-43.4, 10.3))], [(0, 1, 2, 3, 4, 5)], materials["paving"])
-        for i in range(5):  # The dense trees behind it.
-            along = 1.2 + i * 3.1
+        add_mesh("new paving", [(x, y, 0.3135) for x, y in ((x1 + c * a - s * b, y1 + s * a + c * b) for a, b in ((0, 0.05), (run, 0.05), (run, 5.6), (0, 5.6)))], [(0, 1, 2, 3)], materials["pink"])
+        add_mesh("new paving", [(x, y, 0.3105) for x, y in ((x1, y1), (x2, y2), (-32.2, -6.8), (-27.5, -9.5), (-28.5, 9.5), by_side(0, -0.2), by_side(-21, -0.2), ground(498, 271), ground(474, 284), by_side(-10.3, 23), by_side(-13.4, 13.4), by_side(-6.6, 13.4))], [tuple(range(12))], materials["paving"])
+        for i in range(6):  # The dense trees behind it.
+            along = 1.0 + i * 3.1
             plant(trees[i % 4], x1 + c * along + s * 2.3, 0.2, -(y1 + s * along - c * 2.3), 0.62 + 0.09 * (i * 2 % 3))
-        for i, tone in enumerate(("1c1d20", "8d9299", "e9ebee", "e2dcc4", "20252c")):
-            along, out = run - 1.2 - i * 2.35, 2.55 + choose.uniform(-0.15, 0.15)
+        for i, tone in enumerate(("8d9299", "e2dcc4", "1c1d20", "e9ebee", "20252c", "dfe6ec", "2b3138")):
+            along, out = run - 1.35 - i * 2.48, 2.45 + choose.uniform(-0.15, 0.15)
             car(x1 + c * along - s * out, y1 + s * along + c * out, turn + math.pi / 2 + choose.uniform(-0.04, 0.04), tone)
         car(*ground(591, 175), wall.turn + math.pi / 2, "1c1d20")  # Across the end of the garden.
         # The speed sign on Block C's corner, and bikes where its wings meet.
@@ -356,8 +354,10 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, place, 
             bike(*ground(px, py), corner.turn + math.pi / 2, 0.42, paint)
 
     # ------------------------------------------------ gate 3 to Block E's front
-    flat("new paving", "paving", 0.312, ((653, 135), (707, 124), (724, 203), (705, 201), (690, 159), (627, 164)))
-    flat("new paving", "paving", 0.313, ((608, 44), (632, 40), (653, 136), (628, 164)))
+    flat("new paving", "paving", 0.312, ((649, 136), (720, 121.4), (737.5, 203), (705, 201), (690, 159), (627, 164)))
+    flat("new paving", "paving", 0.3095, ((735.7, 193), (883, 154.6), (911, 238), (900, 251), (786, 287), (757, 201)))  # Round Block D.
+    flat("new paving", "paving", 0.3115, ((704, 200), (737.5, 202), (757, 201), (780, 262), (789, 288), (740, 300), (704, 300)))  # On between Blocks E and D.
+    flat("new paving", "paving", 0.313, ((608, 44), (632, 40), (649, 137), (628, 164), (612, 180), (604, 134)))
     court = Line(*COURT_WALL, (590, 100))
     court.panels(0, 4.9)
     court.hedge(0.2, 4.7)
@@ -452,18 +452,30 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, place, 
     front.box("wall stone", 0, front.long, 0.25, BASE + 0.02, -0.12, 0.24)
     flank.box("wall stone", first, flank.long, 0.25, BASE + 0.02, -0.12, 0.24)
     inner.box("E plaster", 0, inner.long, 0.25, BASE + 0.02, -0.12, 0.24)
-    for along in (12.2, 15.6, 19.0, 22.6, 25.6):
-        flank.window(along, 1.3, lit=along in (15.6, 25.6))
+    for along in (16.6, 19.4, 22.6, 25.6):
+        flank.window(along, 1.3, lit=along in (16.6, 25.6))
+    # The white door on the side facing Block D, between pipes dressed as tree trunks (the user's photo of 29 December).
+    flank.box("clear", 12.2, 14.2, 0.95, 2.75, 0.1, 0.03)
+    flank.box("shade", 12.2, 14.2, 0.95, 2.75, 0.0, 0.26)
+    for u in (12.2, 13.2, 14.2):
+        flank.box("frame", u - 0.06, u + 0.06, 0.9, 2.8, 0.14, 0.08)
+    for low in (0.9, 2.7):
+        flank.box("frame", 12.14, 14.26, low, low + 0.1, 0.14, 0.08)
+    for u in (11.05, 11.4, 11.75, 14.75, 15.05):
+        flank.box("trunk", u - 0.15, u + 0.15, 0.95, BASE - 0.02, 0.22, 0.26)
     for along in (3.6, 9.0):
         front.window(along, 2.4)
     for along in (10.8, 17.3, 24.1):
         flank.downlight(along, 2.85, 0.12, 60)
     flank.box("cream ribs", flank.long - 0.5, flank.long + 0.02, 0.9, BASE, 0.03, 0.12)
     front.box("cream ribs", -0.02, 0.6, 0.9, BASE, 0.03, 0.12)
-    for line, a, b, deep in ((flank, 10.4, flank.long + 0.5, 0.6), (front, 0.4, front.long, 0.8)):
+    for line, a, b, deep in ((flank, 10.4, 17.0, 1.5), (flank, 22.2, flank.long + 0.5, 0.6), (front, 0.4, front.long, 0.8)):
         line.box("slate", a, b, 0.25, 1.0, deep / 2, deep)
         line.box("soil", a + 0.1, b - 0.1, 0.99, 1.02, deep / 2, deep - 0.2)
-        line.green(a + 0.1, b - 0.1, deep / 2, 1.0, 0.42, 0.36)
+        for row in (0.45, 1.0) if deep > 1 else (deep / 2,):
+            line.green(a + 0.1, b - 0.1, row, 1.0, 0.42, 0.36)
+    x, y = flank.at(19.7, 1.25)
+    car(x, y, flank.turn, "1c1d20")  # Beside the wall, where the deep planter ends.
 
     # ------------------------------------------------ Block E's open parking level and its driveway
     turn = Line(*E_LANE, (650, 400), E).turn
@@ -478,7 +490,7 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, place, 
     under("coping", 0.3 - LONGER, 25.6, 0.0, 11.2, 0.25, FLOOR - 0.012)
     surface("bays", "bay floor", FLOOR, ((0.1 - LONGER, 0.05), (25.5, 0.05), (26.5, 10.4), (14.4, 11.3), (1.2 - LONGER, 11.5)))
     surface("driveway", "octagons", FLOOR + 0.006, ((1.0 - LONGER, 5.6), (25.95, 5.6), (26.3, 9.7), (1.2 - LONGER, 9.7)))
-    for a, b, c, d in ((0.75 - LONGER, -1.4 - LONGER, 5.5, 9.8), (26.05, 28.3, 5.5, 9.8)):  # Slopes of dark setts at both ends.
+    for a, b, c, d in ((0.75 - LONGER, -2.8 - LONGER, 5.5, 9.8), (26.05, 28.3, 5.5, 9.8)):  # Slopes of dark setts at both ends.
         points = [(*ground(*lane_side(u, v)), up) for u, v, up in ((a, c, FLOOR + 0.008), (b, c, 0.318), (b, d, 0.318), (a, d, FLOOR + 0.008))]
         add_mesh("E slope", points if b < a else points[::-1], [(0, 1, 2, 3)], materials["paving"])
     # At the end towards Block C: planters of dark granite on both sides of the slope, and trunks for the rain pipes.
@@ -490,6 +502,16 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, place, 
             for u in (-0.95, -0.25):
                 x, y = ground(*lane_side(u - LONGER + choose.uniform(-0.12, 0.12), v1 + 0.35 + i * 0.45))
                 plant(choose.choice(bushes), x, 1.02, -y, choose.uniform(0.38, 0.62))
+    # Both ways out: a square planter with a tall shrub at each side, and a drain across the threshold (the user's video of 29 December).
+    for u, sides in ((-0.75 - LONGER, (5.0, 10.25)), (26.45, (5.1, 10.2))):
+        for v in sides:
+            if u > 0:
+                under("slate", u - 0.4, u + 0.4, v - 0.4, v + 0.4, 0.25, 0.8)
+                under("soil", u - 0.33, u + 0.33, v - 0.33, v + 0.33, 0.79, 0.82)
+            x, y = ground(*lane_side(u, v))
+            plant(bushes[1], x, 0.8 if u > 0 else 1.02, -y, 1.25)
+    for u in (0.42 - LONGER, 25.75):
+        under("iron", u - 0.13, u + 0.13, 5.6, 9.7, FLOOR, FLOOR + 0.014)
     for v in (0.4, 5.1):
         x, y = ground(*lane_side(0.1 - LONGER, v + 0.1))
         box("trunk", x, y, turn, 0.24, 0.24, 1.0, BASE - 0.05, E)
@@ -643,27 +665,27 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, place, 
     # The lawn: a planted wall along the ramp, clipped hedges on the other sides, palms at the end by the drive.
     for piece in LAWN:
         flat("temple lawn", "lawn", 0.53, piece)
-    for px, py1, py2, wide, high in ((581.3, 184.5, 251, 1.1, 0.78), (610.2, 184.5, 227.5, 0.62, 0.62), (598.2, 230, 250, 0.6, 0.62)):
+    for px, py1, py2, wide, high in ((584.8, 184.5, 251, 1.1, 0.78), (610.2, 184.5, 227.5, 0.62, 0.62), (598.2, 230, 250, 0.6, 0.62)):
         bed = Line((px, py1), (px, py2), (px + 20, 220))
         bed.box("slate", 0, bed.long, 0.25, high, 0, wide)
         bed.box("soil", 0.05, bed.long - 0.05, high - 0.02, high + 0.01, 0, wide - 0.2)
         for row in ((-0.32, 0.32) if wide > 1 else (0,)):
             bed.green(0.1, bed.long - 0.1, row, high, 0.62 if wide > 1 else 0.5, 0.4)
-    for px1, px2, py, wide in ((584, 609, 195.6, 0.55), (598, 609, 229.2, 0.5), (579.5, 598, 250.6, 0.5)):
+    for px1, px2, py, wide in ((587.5, 609, 195.6, 0.55), (598, 609, 229.2, 0.5), (583, 598, 250.6, 0.5)):
         bed = Line((px1, py), (px2, py), (590, py - 20))
         bed.box("slate", 0, bed.long, 0.25, 0.6, 0, wide)
         bed.green(0.1, bed.long - 0.1, 0, 0.58, 0.5, 0.38)
-    end = Line((584, 189.2), (608.6, 189.2), (590, 170))
+    end = Line((587.5, 189.2), (608.6, 189.2), (590, 170))
     end.box("slate", 0, end.long, 0.25, 0.55, 0, 1.85)
     end.box("soil", 0.12, end.long - 0.12, 0.5, 0.57, 0, 1.6)
     end.green(0.3, end.long - 0.3, -0.35, 0.56, 0.42, 0.6)
-    for px, py, kind, size in ((590, 188.5, 0, 0.66), (600.5, 188.5, 1, 0.62), (584.5, 186, 1, 0.34), (608, 186.5, 0, 0.36)):
+    for px, py, kind, size in ((590, 188.5, 0, 0.66), (600.5, 188.5, 1, 0.62), (588, 186, 1, 0.34), (608, 186.5, 0, 0.36)):
         x, y = ground(px, py)
         plant(palms[kind], x, 0.5, -y, size)
     for py in (194.8, 206, 217.5):  # Small palms between the benches.
         x, y = ground(613.4, py)
         plant(palms[int(py) % 2], x, 0.69, -y, 0.24)
-    fence = Line((580, 253.4), (599, 252.6), (590, 270))
+    fence = Line((583.5, 253.4), (599, 252.6), (590, 270))
     fence.box("kerb", 0, fence.long, 0.25, 0.8, 0, 0.2)
     for i in range(3):
         u = i * fence.long / 2

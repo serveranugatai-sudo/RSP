@@ -7,8 +7,8 @@ import random
 
 # Block F and its ramp are drawn on a 48 x 22 m rectangle; fit() then gives them their true shape.
 # The basement ramp beside Block F's east end: x, then y (north), in metres.
-PIT = (24.6, 27.9, -18.0, 8.0)
-PIT_SIDE = (16.0, 24.6, -18.0, -12.9)  # Round the corner, along Block F's long side.
+PIT = (24.6, 27.9, -16.2, 8.0)
+PIT_SIDE = (16.0, 24.6, -16.2, -12.1)  # Round the corner, along Block F's long side.
 # The drive beyond it, with the generator, gym, plant room and playground: x, then y.
 # Those stand this much further north than the numbers here say; right_side() is moved as a whole.
 NEARER = 6.6
@@ -366,14 +366,14 @@ def right_side(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, pl
     box("shade", cx + 3.4, 0.36, cy + 1.2, 1.7, 0.03, 1.2)
 
     # Hump across the drive, drain grilles, and cars along the far edge.
-    for i in range(15):
-        box("yellow" if i % 2 else "iron", -21.4, 0.38, -15.6 - i * 0.5, 0.42, 0.1, 0.48)
-    for x, y in ((22.4, -20.4), (4.0, -14.6), (-10.0, -18.0), (-24.0, -15.0)):
+    for i in range(9):
+        box("yellow" if i % 2 else "iron", -21.4, 0.38, -18.9 - i * 0.5, 0.42, 0.1, 0.48)
+    for x, y in ((22.4, -20.4), (4.0, -19.4), (-10.0, -20.2), (-24.0, -20.0)):
         for i in range(7):
             box("iron", x, 0.345, y + i * 0.13, 1.1, 0.03, 0.06)
-    for x, y, tone in ((20.6, -22.4, "7e1f22"), (14.8, -20.6, "e9ebee"), (-1.6, -20.6, "b9bec4"), (-8.8, -22.2, "d9d6c9"), (-14.6, -21.2, "e9ebee"), (3.0, -20.9, "8d9299"), (-10.4, -15.6 - 5.4 + 5.0, "20252c"), (7.4, -15.9, "1d2025")):
+    for x, y, tone in ((20.6, -22.6, "7e1f22"), (14.8, -22.7, "e9ebee"), (-7.6, -22.8, "b9bec4"), (-12.6, -23.0, "d9d6c9")):
         car(x, y, math.pi * choose.choice((0, 1)) + choose.uniform(-0.05, 0.05), tone)
-    for x, y, w, d in ((-9.4, -17.6, 1.5, 1.1), (-7.8, -17.6, 1.5, 1.1), (-9.4, -19.2, 1.9, 1.0), (-18.0, -18.4, 1.2, 0.9), (-26.0, -20.0, 1.2, 0.8)):
+    for x, y, w, d in ((-6.4, -20.2, 1.5, 1.1), (-4.8, -20.2, 1.5, 1.1), (-18.0, -21.4, 1.2, 0.9), (-26.0, -20.4, 1.2, 0.8)):
         box("shade", x, 0.335, y, w, 0.03, d)
     # The round mirror that shows drivers what is coming up the ramp.
     bar("iron", (33.0, 0.3, 9.6 - NEARER), (33.0, 2.2, 9.6 - NEARER), 0.07)

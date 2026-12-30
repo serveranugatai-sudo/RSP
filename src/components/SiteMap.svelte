@@ -12,7 +12,7 @@
     onpick: (id: string) => void;
   } = $props();
 
-  const MIDDLE = [-20, 2];
+  const MIDDLE = [-28, -6];
   const RIM = 104;
   const REACH = 84;
   const line = (points: number[][]) => points.map(([x, y]) => `${x - MIDDLE[0]},${MIDDLE[1] - y}`).join(' ');

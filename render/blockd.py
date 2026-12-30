@@ -9,7 +9,8 @@ import random
 
 from gate3 import ground
 
-LEFT, RIGHT, FAR_RIGHT, FAR_LEFT = (722, 210), (745, 270), (860, 235), (845, 178)
+# Its end stands 8 m from Block E, wall to wall, as the user measured; the site plan has it there too.
+LEFT, RIGHT, FAR_RIGHT, FAR_LEFT = (755.5, 201.6), (778.5, 261.6), (893.5, 226.6), (878.5, 169.6)
 FLOORS, LOW, STOREY = 6, 3.0, 3.1
 ROOF = LOW + FLOORS * STOREY
 
@@ -19,7 +20,7 @@ class Edge:
 
     def __init__(self, a, b, box):
         (self.x, self.y), (x2, y2) = ground(*a), ground(*b)
-        mx, my = ground(793, 223)
+        mx, my = ground(825, 215)
         self.long = math.hypot(x2 - self.x, y2 - self.y)
         self.c, self.s = (x2 - self.x) / self.long, (y2 - self.y) / self.long
         self.side = -1 if -(mx - self.x) * self.s + (my - self.y) * self.c > 0 else 1

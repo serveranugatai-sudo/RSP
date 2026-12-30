@@ -70,16 +70,18 @@ GROUPS = [*SUNS, "sky", "lamps", "rooms", "moon", "indoors"]
 
 
 def whole(path):
-    """Whether every layer of a file can be read. Short of memory, Blender leaves the last ones out without a word."""
-    file, part = oiio.ImageInput.open(path), 0
+    """Whether every layer of a file can be read and has light in it. Short of memory, Blender leaves the last ones out, or black, without a word."""
+    file, part, dark = oiio.ImageInput.open(path), 0, 0
     if not file:
         return False
     try:
         while file.seek_subimage(part, 0):
-            if file.read_image(part, 0, 0, file.spec().nchannels, "half") is None:
+            pixels = file.read_image(part, 0, 0, file.spec().nchannels, "half")
+            if pixels is None:
                 return False
+            dark += file.spec().nchannels >= 3 and not pixels[..., :3].any()
             part += 1
-        return part > 0
+        return part > 0 and not dark
     finally:
         file.close()
 
@@ -207,10 +209,11 @@ class Day:
                 for _ in range(4):
                     bpy.ops.render.render()
                     made = [f for f in os.listdir(os.path.dirname(path)) if f.startswith(os.path.basename(path) + f".{kind}{part}.draft")]
-                    draft = os.path.join(os.path.dirname(path), made[0])
-                    if whole(draft):
+                    draft = os.path.join(os.path.dirname(path), made[0]) if made else ""  # Nothing at all is written when memory is very short.
+                    if made and whole(draft):
                         break
                     self.progress(f"{os.path.basename(path)} {kind}{part} was cut short, again")
+                    scene.render.use_persistent_data = False  # From now on it lets go of the scene before saving: a little slower, but whole.
                 else:
                     raise RuntimeError(f"cannot save {final}")
                 os.replace(draft, final)

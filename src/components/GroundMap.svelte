@@ -22,7 +22,7 @@
 </script>
 
 <!-- The same stops are links in the menu, for keyboards and screen readers. -->
-<svg viewBox="-111 -83 184 158" aria-hidden="true">
+<svg viewBox="-117 -87 184 174" aria-hidden="true">
   <polygon class="site" points={line(grounds.site)} />
   <polygon class="temple" points={line(grounds.temple)} />
   {#each blocks as { id, points, x, y } (id)}

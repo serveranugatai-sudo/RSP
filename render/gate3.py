@@ -2,20 +2,91 @@
 import math
 import random
 
-METRES, ORIGIN, ANGLE = 0.2, (628, 503), math.radians(50.3)
+METRES, ORIGIN = 0.2, (628, 503)
+PRINTED = math.radians(50.3)  # How the printed site plan lies on the ground at Block F.
+# The satellite picture (29 December) shows Blocks A to E turned 18 degrees further than the plan has them beside
+# Block F, and Blocks D and E 7 m further from Block C. Where Block C's corner stands, before and after:
+TURNED, PIVOT, STANDS = math.radians(18), (-82.0, 20.5), (-95.3, 4.6)
+APART = (4, 34)  # The extra way of Blocks D and E, in plan pixels.
+ANGLE = PRINTED + TURNED
 COS, SIN = math.cos(ANGLE), math.sin(ANGLE)
+_WEST = (((104, 292), (290, 262), (305, 352), (116, 383)), ((301, 273), (365, 258), (448, 217), (473.5, 279.5), (413, 312), (391, 315), (318, 345)),
+         ((440, 122), (587, 66), (607, 134), (528, 160), (538, 255), (497, 271)), ((432, 60), (442, 80), (433, 179), (386, 210), (143, 234), (381, 0)))
+_EAST = (((556, 176), (628, 158), (640, 128), (720, 112), (740, 170), (900, 125), (935, 240), (785, 305), (705, 300), (560, 328)),)
+_TOWER = (((-31, -36), (-31, 14), (-14, 23), (32, 23), (40, 26), (78, 26), (78, -40)),)
+
+
+def printed(px, py):
+    """Plan pixels to ground metres, as the plan has them; true beside Block F."""
+    dx, dy = (px - ORIGIN[0]) * METRES, (py - ORIGIN[1]) * METRES
+    c, s = math.cos(PRINTED), math.sin(PRINTED)
+    return dx * c + dy * s, dx * s - dy * c
+
+
+def _turn(x, y):
+    c, s = math.cos(TURNED), math.sin(TURNED)
+    x, y = x - PIVOT[0], y - PIVOT[1]
+    return STANDS[0] + x * c - y * s, STANDS[1] + x * s + y * c
+
+
+def _away(p, ring):
+    """Metres from a spot to an area; 0 inside it."""
+    best, odd = 1e9, False
+    for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1]):
+        dx, dy = x2 - x1, y2 - y1
+        t = max(0.0, min(1.0, ((p[0] - x1) * dx + (p[1] - y1) * dy) / (dx * dx + dy * dy)))
+        best = min(best, math.hypot(p[0] - x1 - t * dx, p[1] - y1 - t * dy))
+        if (y1 > p[1]) != (y2 > p[1]) and p[0] < x1 + (p[1] - y1) * dx / dy:
+            odd = not odd
+    return 0.0 if odd else best
+
+
+_AREAS = [[tuple(printed(*p) for p in ring) for ring in rings] for rings in (_WEST, _EAST)] + [list(_TOWER)]
+
+
+def places(x, y):
+    """A printed spot moved with Blocks A to C, moved with Blocks D and E, and left beside Block F."""
+    c, s = COS * METRES, SIN * METRES
+    west = _turn(x, y)
+    return west, (west[0] + APART[0] * c + APART[1] * s, west[1] + APART[0] * s - APART[1] * c), (x, y)
+
+
+def true(x, y):
+    """Where a spot on the printed plan (ground metres) really lies: it goes along with the buildings nearest to it."""
+    near = [max(0.0, min(_away((x, y), ring) for ring in rings) - 0.8) for rings in _AREAS]
+    spots = places(x, y)
+    if 0.0 in near:
+        return spots[near.index(0.0)]
+    pull = [1 / d ** 3 for d in near]
+    return tuple(sum(w * spot[i] for w, spot in zip(pull, spots)) / sum(pull) for i in (0, 1))
 
 
 def ground(px, py):
-    """Site plan pixels to ground metres (x east-ish, y north-ish), as in model/site.ts."""
-    dx, dy = (px - ORIGIN[0]) * METRES, (py - ORIGIN[1]) * METRES
-    return dx * COS + dy * SIN, dx * SIN - dy * COS
+    """Site plan pixels to ground metres (x east-ish, y north-ish)."""
+    return true(*printed(px, py))
 
+
+def by_e(px, py):
+    """Plan pixels to ground metres, for what was measured from Blocks D and E."""
+    return places(*printed(px, py))[1]
+
+
+def by_side(u, out):
+    """Metres along Block E's side facing the garden, from its corner nearest Block F (towards it is positive), and out from the wall."""
+    (x1, y1), (x2, y2) = places(-45.15, 20.33)[1], places(-35.55, 13.66)[1]
+    run = math.hypot(x2 - x1, y2 - y1)
+    c, s = (x2 - x1) / run, (y2 - y1) / run
+    return x2 + c * u + s * out, y2 + s * u - c * out
 
 
 def ground_back(x, y):
     """Ground metres back to site plan pixels."""
-    return ORIGIN[0] + (x * COS + y * SIN) / METRES, ORIGIN[1] + (x * SIN - y * COS) / METRES
+    px, py = 500.0, 200.0
+    for _ in range(60):
+        gx, gy = ground(px, py)
+        ex, ey = x - gx, y - gy
+        px, py = px + (ex * COS + ey * SIN) / METRES * 0.8, py + (ex * SIN - ey * COS) / METRES * 0.8
+    return px, py
 
 
 FRONT = (ground(628, 165), ground(690, 160))
@@ -29,8 +100,8 @@ TOP = 34.0
 
 # Block E's side facing the lane and Block F, and Block D's beside it (plan pixels).
 LANE_SIDE = ((705, 295), (567, 322.6))
-LONGER = 2.65  # Metres the end by Block C stands out past the old plan, so that it lines up with the wall of the basement ramp.
-D_SIDE = ((860, 235), (745, 270))
+LONGER = 1.75  # Metres the end by Block C stands out past the old plan, so that it lines up with the wall of the basement ramp.
+D_SIDE = ((893.5, 226.6), (778.5, 261.6))
 
 
 def build(boxes, add_mesh, plant, palms, bushes, materials, glass, frosted, lamp, bulb, words, car, place):

@@ -8,13 +8,15 @@ import os
 import random
 
 import parking
+import walls
+from gate3 import by_side, ground, places
 from groundfloor import RAMP_FOOT
 
 # The planted plot beside the lane: u runs north along it and v runs east, away from it.
 CORNER, TURN = (-13.3, -33.8), math.atan2(-0.963, 0.269)
 LONG, WIDE = 17.0, 11.0
 YARD = 9.5
-LANE = [(-31, 13), (-14.6, 13), (-14.6, 24), (-17.2, 35), (-8, 69), (-12, 69), (-21, 47), (-22, 38), (-29, 28)]
+LANE = [by_side(0, 0), (-30, -3), (-14.6, 13), (-14.6, 24), (-16.1, 26.2), walls.LANE_CORNER, walls.LANE_BEND, ground(705, 295)]
 
 
 def to_ground(u, v):
@@ -47,7 +49,7 @@ def build(boxes, plant, trees, bushes, materials):
         plant(choose.choice(trees), x, 0.3, z, choose.uniform(0.95, 1.12))
 
     # The speed bump at Block E's corner.
-    start, end = (-21.4, 38.6), (-16.6, 37.4)
+    start, end = places(-21.4, 38.6)[1], places(-16.6, 37.4)[1]
     turn = math.atan2(end[1] - start[1], end[0] - start[0])
     c, s = math.cos(turn), -math.sin(turn)
     for i in range(12):
@@ -81,12 +83,12 @@ def edge(x):
     if x < LAST:
         (x1, y1), (x2, y2) = FOOT
         return y1 + (y2 - y1) * (x - x1) / (x2 - x1) + CLEAR + CAR
-    return max(edge(LAST - 0.001) - (x - LAST) * 2.2, 14.25 - 0.085 * (x - 17.5))
+    return max(edge(LAST - 0.001) - (x - LAST) * 2.2, 16.3 - 0.18 * (x - 17.5))
 
 
 # The long notch in it is where Block F's front steps back. The bays lie on top of it.
-PATH = [(-24, 9.7), (16.6, 9.0), (16.4, 5.0), (25.6, 5.0), (25.9, 11), (34, 11), (34, 12.9), (30.4, edge(30.4)), (17.5, edge(17.5)),
-        (LAST, edge(LAST)), (-9.3, edge(-9.3)), (-9.7, 21.0), (-15.8, 24.6), (-24, 19)]
+PATH = [(-24, 12.4), (16.6, 12.2), (16.4, 7.6), (25.8, 7.6), (26.4, 11), (34, 11), (34, 12.9), (30.4, edge(30.4)), (17.5, edge(17.5)),
+        (LAST, edge(LAST)), (-9.3, edge(-9.3)), (-9.7, 24.3), (-15.8, 25.8), (-24, 20)]
 BAYS = [(FIRST, edge(FIRST) - DEEP), (LAST, edge(LAST) - DEEP), (LAST, edge(LAST)), (FIRST, edge(FIRST))]
 GREEN = [(FIRST, edge(FIRST)), (LAST, edge(LAST)), (17.5, edge(17.5)), (30, edge(30)), (30, 40), (FIRST, 40)]
 
@@ -94,8 +96,8 @@ GREEN = [(FIRST, edge(FIRST)), (LAST, edge(LAST)), (17.5, edge(17.5)), (30, edge
 def drive(boxes, add_mesh, plant, trees, palms, bushes, materials, bike):
     choose = random.Random(9)
     add_mesh("drive", [(x, y, 0.33) for x, y in PATH], [tuple(range(len(PATH)))], materials["grey setts"])
-    behind = [(-15.7, 25.7), (-9.6, 21.7), (15.5, 21.2), (18.1, 16.4), (30.5, 14.95), (30.5, 32), (-13.9, 32)]  # Grass where the old plan had paving.
-    corner = [(FIRST, edge(FIRST)), (-9.5, edge(-9.5)), (-9.8, 21.4), (-13.4, 23.4)]  # Between the first bays and the slanting wall.
+    behind = [(-15.7, 26.8), (-9.6, 25.0), (15.5, 24.9), (18.1, 18.7), (30.5, 15.4), (30.5, 34), (-13.9, 34)]  # Grass where the old plan had paving.
+    corner = [(FIRST, edge(FIRST)), (-9.5, edge(-9.5)), (-9.8, 24.5), (-13.4, 25.3)]  # Between the first bays and the slanting wall.
     add_mesh("lane garden", [(x, y, 0.36) for x, y in corner], [(0, 1, 2, 3)], materials["grass"])
     add_mesh("lane garden", [(x, y, 0.34) for x, y in behind], [tuple(range(len(behind)))], materials["grass"])
     add_mesh("bays", [(x, y, 0.335) for x, y in BAYS], [(0, 1, 2, 3)], materials["red setts"])
