@@ -53,6 +53,32 @@ data = json.load(open(os.path.join(here, "scene.json")))
 turn_settings = json.load(open(os.path.join(here, "..", "src", "lib", "turn.json")))
 views = json.load(open(os.path.join(here, "..", "src", "lib", "views.json")))
 block_shapes = json.load(open(os.path.join(here, "..", "src", "lib", "blocks.json")))  # What the website lights up, floor by floor.
+
+
+def settle(item):
+    """Moves what the brochure's plan has in the wrong place: its paving, the blocks beside Block F and the trees round them."""
+    kind, number = item["geometry"]["type"], data["objects"].index(item)
+    if kind in ("ShapeGeometry", "ExtrudeGeometry"):
+        flat = item["geometry"]["vertices"]
+        for i in range(0, len(flat), 3):
+            x, y = flat[i:i + 2]
+            if number in (20, 21, 22):
+                x, y = gate3.places(x, y)[0]
+            elif number == 23:
+                x, y = min(zip(((-33.1, 51.9), (-20.9, 47.8), (-11.6, 69.9), (-22.3, 74.9)), block_shapes["D"]["corners"]), key=lambda pair: math.dist(pair[0], (x, y)))[1]
+            elif number == 24:
+                x, y = gate3.places(x, y)[1]
+            else:
+                x, y = gate3.true(x, y)
+            flat[i:i + 2] = x, y
+    elif kind == "IcosahedronGeometry":
+        for instance in item["instances"]:
+            x, y = gate3.true(instance["m"][12], -instance["m"][14])
+            instance["m"][12], instance["m"][14] = x, -y
+
+
+for item in data["objects"]:
+    settle(item)
 rng = random.Random(7)
 rng_rooms = random.Random(3)
 nrng = np.random.default_rng(7)
@@ -901,7 +927,7 @@ for x, y, turn in roads.frontages():
         single.add(x, y, distance, turn)
         near_houses.append(((x, y), single.build()))
 # Between the lane and Block C's wall there is no house (the user's mark on the view from gate 3, 27 December).
-OPEN_GROUND = [(-101, 15), (-84, 15), (-83, 56), (-90, 56), (-112, 33)]
+OPEN_GROUND = [(-113, 3), (-90, 3), (-90, 42), (-106, 42), (-111, 36)]
 for house in [h for h in near_houses if inside(*h[0], OPEN_GROUND)]:
     near_houses.remove(house)
     for part in house[1]:
@@ -1038,7 +1064,7 @@ for obj in list(scene.collection.objects):
             tall_plants.remove(obj)
         bpy.data.objects.remove(obj)
     elif obj.data and obj.data.name in plants and any(
-        inside(x, y, area) for area in (lane.plot(), lane.LANE, lane.PATH, lane.BAYS, lane.GREEN, clubhouse.footprint(1), clubhouse.pool_yard(), clubhouse.forecourt(), parking.YARD, parking.PASSAGE, [clubhouse.ground(*p) for p in clubhouse.LAWN], gate3.PLAZA, gate3.WAY_IN, gate3.OUTLOOK, *around.WAYS)
+        inside(x, y, area) for area in (lane.plot(), lane.LANE, lane.PATH, lane.BAYS, lane.GREEN, clubhouse.footprint(1), clubhouse.pool_yard(), clubhouse.forecourt(), parking.YARD, parking.PASSAGE, [clubhouse.ground(*p) for p in clubhouse.LAWN], gate3.PLAZA, gate3.WAY_IN, gate3.OUTLOOK, walls.ROUND_D, *around.WAYS)
     ):
         if obj in tall_plants:
             tall_plants.remove(obj)
@@ -1297,6 +1323,7 @@ for obj in list(scene.collection.objects):
     if obj.name.startswith("ground ffffff"):
         # The paving on the plan reaches past today's boundary walls: along the drive and round the club house.
         cut_out(obj, [(-9.8, -30), (34, -30), (34, -19.1), (-9.8, -19.1)])
+        cut_out(obj, [walls.ROUND_D[0], walls.ROUND_D[1], (-60, 84), (-67, 55)])  # Past the wall on Block D's side facing gate 3.
         cut_out(obj, [(33, -30), (75, -30), (75, -5.0), (36.8, -1.6), (34.9, -8.5), (33, -16)])
         # And past the wall by the lake: cut along the wall, then everything on the lake's side goes.
         shift = Vector((*obj.location.xy, 0))
@@ -1645,7 +1672,7 @@ def block_strength(outline, angle):
 render = scene.render
 render.engine = "CYCLES"
 render.resolution_x, render.resolution_y = int(width), int(height)
-render.use_persistent_data = True
+render.use_persistent_data = not os.environ.get("LEAN")  # LEAN: lets go of the scene after every picture, for a PC short of memory.
 render.image_settings.file_format = "PNG"
 cycles = scene.cycles
 cycles.samples = int(samples)
@@ -1656,7 +1683,7 @@ cycles.max_bounces = 6
 cycles.sample_clamp_indirect = 6
 preferences = bpy.context.preferences.addons["cycles"].preferences
 # CUDA kernels ship ready-made; OptiX ones take minutes to compile on first use.
-for backend in () if os.environ.get("NO_GPU") else ("CUDA", "OPTIX"):
+for backend in () if os.environ.get("NO_GPU") else os.environ.get("GPU", "CUDA,OPTIX").split(","):
     try:
         preferences.compute_device_type = backend
     except TypeError:
@@ -1865,6 +1892,60 @@ def round_block(name, i):
                 obj.visible_camera = not bool(hidden)  # Its shadow stays.
             else:
                 obj.hide_render = bool(hidden)  # A building would leave a black patch where no light reaches the ground.
+        for obj in PODIUM.get(other, ()):
+            obj.hide_render = not hidden and obj not in parts
+        if other == "E":
+            for obj, power in UNDER_ROOF:  # By power, since every night picture unhides all lamps.
+                obj.data.energy = 0 if hidden else power
+
+
+UNDER_ROOF = []  # Lamps of Block E's entrance hall; with the block away they would shine on its flat roof.
+PODIUM = {}  # What stays of a block that is taken away: its open parking level, so its ground is not one wide yard.
+CUT = float(os.environ.get("CUT", 2.4))  # Below the beams, so only pillars, walls and cars stand there.
+
+
+def make_podium(name, parts):
+    """Copies what a block has below its first floor."""
+    PODIUM[name] = []
+    for obj in parts:
+        if obj.type == "LIGHT" and obj.location.z < 3.2 and obj.data.get("indoors"):
+            PODIUM[name].append(obj)
+        if obj.type != "MESH" or min((obj.matrix_world @ Vector(c)).z for c in obj.bound_box) > CUT - 0.2:
+            continue
+        if obj.data.name in plants:
+            PODIUM[name].append(obj)
+            continue
+        low = bmesh.new()
+        low.from_mesh(obj.data)
+        low.transform(obj.matrix_world)
+        cut = bmesh.ops.bisect_plane(low, geom=[*low.verts, *low.edges, *low.faces], plane_co=(0, 0, CUT), plane_no=(0, 0, 1), clear_outer=True)["geom_cut"]
+        for face in bmesh.ops.edgenet_fill(low, edges=[e for e in cut if isinstance(e, bmesh.types.BMEdge)])["faces"]:
+            face.normal_update()
+            if face.normal.z < 0:  # A top that faces down comes out black.
+                face.normal_flip()
+        if low.faces:
+            mesh = bpy.data.meshes.new("podium " + name)
+            low.to_mesh(mesh)
+            for material in obj.data.materials:
+                mesh.materials.append(FAR_CREAM if material.name == "indoor plaster" else material)  # White boxes would shine in the sun.
+            copy = bpy.data.objects.new("podium " + name, mesh)
+            copy.lightgroup = obj.lightgroup
+            copy.hide_render = True
+            scene.collection.objects.link(copy)
+            PODIUM[name].append(copy)
+        low.free()
+    if name == "E":  # Its closed rooms get a flat roof; without one they look like a ruin.
+        side = around.lane_side
+        ring = [gate3.ground(*p) for p in (*around.E_FRONT, (640, 250), side(14.4, 10.35), side(26, 10.35))]
+        UNDER_ROOF.extend((o, o.data.energy) for o in parts if o.type == "LIGHT" and CUT < o.location.z < 3.2 and within(np.array(o.location[:2]), np.array(ring)))
+        print("lamps above Block E's flat roof", [(o.name, power) for o, power in UNDER_ROOF])
+        mesh = bpy.data.meshes.new("podium roof")
+        mesh.from_pydata([(x, y, z) for z in (CUT - 0.1, CUT + 0.02) for x, y in ring], [], [(9, 8, 7, 6, 5), (0, 1, 2, 3, 4)] + [(i, i + 5, (i + 1) % 5 + 5, (i + 1) % 5) for i in range(5)])
+        mesh.materials.append(FAR_CREAM)
+        roof = bpy.data.objects.new("podium E roof", mesh)
+        roof.hide_render = True
+        scene.collection.objects.link(roof)
+        PODIUM[name].append(roof)
 
 
 def ready_for_blocks():
@@ -1874,6 +1955,9 @@ def ready_for_blocks():
     for obj in [*tall_plants, *(o for _, parts in near_houses for o in parts)]:
         obj.hide_render = False
     NEIGHBOURS = gather_neighbours()
+    for name, _, _, parts in NEIGHBOURS:
+        if name in block_shapes:
+            make_podium(name, parts)
     for i, name in enumerate(block_shapes):
         BLOCK_ROOMS[name] = [(o, o.data.materials[0]) for o in block_parts[i] if o.type == "MESH" and len(o.data.materials) and o.data.materials[0].name.startswith(("dark glass", "curtained glass"))]
         for obj, _ in BLOCK_ROOMS[name]:

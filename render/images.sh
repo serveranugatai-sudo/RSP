@@ -13,9 +13,12 @@ glow() { # A lens's soft glow round bright lights, gentler by day. Arguments: ho
 picture() { # file, hour
   name=$(basename "$1" .png); out="public/views/$2"
   [ "$out/small/$name.webp" -nt "$1" ] && return
-  ffmpeg -v error -y -threads 2 -i "$1" -filter_complex "[0]$(glow "$2" 100);[cut]crop=1000:1000,scale=840:840:flags=lanczos[square]" \
+  for go in 1 2 3 4 5; do # Windows sometimes refuses to overwrite a file for a moment.
+    ffmpeg -v error -y -threads 2 -i "$1" -filter_complex "[0]$(glow "$2" 100);[cut]crop=1000:1000,scale=840:840:flags=lanczos[square]" \
     -map "[big]" -c:v libwebp -quality 78 -compression_level 5 "$out/large/$name.webp" \
-    -map "[square]" -c:v libwebp -quality 72 -compression_level 5 "$out/small/$name.webp"
+    -map "[square]" -c:v libwebp -quality 72 -compression_level 5 "$out/small/$name.webp" && break
+    sleep 3
+  done
 }
 flight() { # block, hour
   frames="render/frames/$2/fly-$1"; out="public/views/$2"
@@ -30,7 +33,10 @@ flight() { # block, hour
 }
 i=0
 while [ $i -lt "$AT_ONCE" ]; do
-  "$PYTHON" render/mix.py render/layers render/layers/skies render/frames --share $i/$AT_ONCE ${ONLY:+--only "$ONLY"} &
+  for go in 1 2 3 4 5 6 7 8 9 10; do # It stops when memory runs short beside a render; what is finished is kept.
+    "$PYTHON" render/mix.py render/layers render/layers/skies render/frames --share $i/$AT_ONCE ${ONLY:+--only "$ONLY"} && break
+    sleep 20
+  done &
   i=$((i + 1))
 done
 wait

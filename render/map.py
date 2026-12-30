@@ -49,18 +49,17 @@ SOUTH_WALL = shift([(-32.2, -13.4), (-32.2, -33.8), (-16.2, -33.8), (-16.2, -30.
 GARDEN = [(38, -10.5), (64, -12.5), (64, -36), (38, -34)]
 TEMPLE = [g(gate3.TEMPLE[0] + a * 12, gate3.TEMPLE[1] + b * 12) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
 BREAKERS = [[g(*p) for p in pair] for pair in around.BREAKERS] + [
-    [f(24.1, 9.5), f(28.3, 9.5)], [(-21.4, 38.6), (-16.6, 37.4)], shift([(-21.4, -15.4), (-21.4, -22.8)])]
+    [f(24.1, 9.5), f(28.3, 9.5)], [gate3.places(-21.4, 38.6)[1], gate3.places(-16.6, 37.4)[1]], shift([(-21.4, -18.7), (-21.4, -23.2)])]
 OUT = {n: [g(*p) for p in points] for n, points in {  # Pixels on the old plan, as in model/site.ts.
     "A": ((112, 290), (290, 262), (305, 352), (118, 383)), "B": ((306, 284), (460, 220), (478, 275), (395, 315), (318, 345)),
-    "C": ((445, 122), (595, 70), (608, 135), (528, 160), (538, 255), (495, 270)), "D": ((722, 210), (845, 178), (860, 235), (745, 270)),
+    "C": ((445, 122), (595, 70), (608, 135), (528, 160), (538, 255), (495, 270)), "D": ((755.5, 201.6), (878.5, 169.6), (893.5, 226.6), (778.5, 261.6)),
     "E": ((628, 165), (690, 160), (705, 295), (567, 322.6), (562, 264.4), (640, 250))}.items()}
-SITE = [*roads.DRIVE_WALL, g(464, 79), g(470, 88), g(557, 63.5), g(577.6, 11.3), (-79.5, 62.5), (-71.6, 64.6), (-69.9, 58.6), *(g(*p) for p in ((632, 47), (653, 135), (707, 124), (724, 203))),
-        (-26.4, 79.9), (-6.4, 73.0), (-6.4, 69.8), (-9.2, 50.4), (-16.1, 25.0), (-9.8, 21.4), (-9.3, lane.edge(-9.3)), (30, lane.edge(30)), (30.6, 14.8), (35.3, 12.5), (36, 6), (36.6, -1.5), (34.9, -8.5), (32.4, -17.6),
-        (-32.2, -17.6), (-32.0, -0.6), (-43.4, 9.2), *walls.LINES["south"][6::-1], roads.moved(-101.0, -73.4, True)]
+SITE = [*roads.DRIVE_WALL, g(464, 79), g(470, 88), g(557, 63.5), g(577.6, 11.3), gate3.true(-79.5, 62.5), gate3.true(-71.6, 64.6), *(g(*p) for p in (*around.COURT_WALL, *around.NOOK_WALL)), *walls.LINES["north"][:9], (-9.3, lane.edge(-9.3)), (lane.LAST - 0.01, lane.edge(lane.LAST - 0.01)), (17.5, lane.edge(17.5)), (30, lane.edge(30)), (30.6, 14.8), (35.3, 12.5), (36, 6), (36.6, -1.5), (34.9, -8.5), (32.4, -17.6),
+        (-32.2, -17.6), (-32.2, -6.8), *walls.LINES["south"][-2::-1], roads.moved(-101.0, -73.4, True)]
 OUT["A"], OUT["B"], OUT["C"] = blocka.A, blocka.B, blocka.C  # As built from the photos of 27 and 28 December.
 BACK_DRIVE = [[g(577.6, 11.3), g(557, 63.5)], [g(557, 63.5), g(470, 88)]]  # The wall from gate 3 to the bend by gate 2.
-WASTE = [g(*p) for p in ((527, 280), (529, 303), (510.6, 304.6), (508.6, 281.6))]
-E_RAMP = [g(*around.lane_side(u - gate3.LONGER, v)) for u, v in ((-1.4, 5.5), (0.6, 5.5), (0.6, 9.8), (-1.4, 9.8))]
+WASTE = [gate3.by_side(u, out) for u, out in ((-13.1, 9.1), (-7.0, 9.1), (-7.0, 12.8), (-13.1, 12.8))]
+E_RAMP = [g(*around.lane_side(u - gate3.LONGER, v)) for u, v in ((-2.8, 5.5), (0.6, 5.5), (0.6, 9.8), (-2.8, 9.8))]
 E_PLANTERS = [[g(*around.lane_side(u - gate3.LONGER, v)) for u, v in ((-1.4, a), (0.3, a), (0.3, b), (-1.4, b))] for a, b in ((-0.3, 5.3), (9.95, 11.3))]
 
 
@@ -82,7 +81,7 @@ def pillars(outline):
         bays = max(1, round(run / 4.4))
         spots += [(a[0] + (b[0] - a[0]) * i / bays, a[1] + (b[1] - a[1]) * i / bays) for i in range(bays)]
     return [(x + (mx - x) * 0.05, y + (my - y) * 0.05) for x, y in spots]
-GATES = {"1": roads.GATE_1, "2": roads.GATE_2, "3": (-78.9, 59.8)}
+GATES = {"1": roads.GATE_1, "2": roads.GATE_2, "3": roads.GATE_3}
 
 
 def nearest(a, b):
@@ -93,6 +92,13 @@ def nearest(a, b):
         ends = line[1:] + line[:1] if closed else line[1:]
         return [(x1 + (x2 - x1) * i / 60, y1 + (y2 - y1) * i / 60) for (x1, y1), (x2, y2) in zip(line, ends) for i in range(61)]
     return min(((p, q) for p in dense(a, len(a) > 2) for q in dense(b, len(b) > 2)), key=lambda pair: math.dist(*pair))
+
+
+def between(a, b, off=0.0):
+    """The shortest line between two open lines, less `off` metres at the first one's end (a planter, say)."""
+    p, q = min((nearest([p1, p2], [q1, q2]) for p1, p2 in zip(a, a[1:]) for q1, q2 in zip(b, b[1:])), key=lambda pair: math.dist(*pair))
+    t = off / math.dist(p, q)
+    return (p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t), q
 
 
 class Sheet:
@@ -182,6 +188,9 @@ def base(s, detail=False):
         s.area(roads.LAKE, "water")
         s.line(roads.DRIVE, "paved-line", roads.DRIVE_WIDE)
     s.area(lane.BAYS, "bays")
+    (x1, y1), (x2, y2) = around.GARDEN_WALL  # The row of seven cars along the garden wall.
+    run = math.hypot(x2 - x1, y2 - y1)
+    s.area([(x1, y1), (x2, y2), (x2 - (y2 - y1) / run * 5.6, y2 + (x2 - x1) / run * 5.6), (x1 - (y2 - y1) / run * 5.6, y1 + (x2 - x1) / run * 5.6)], "bays")
     for i in range(1, 11):
         x = lane.FIRST + i * (lane.LAST - lane.FIRST) / 11
         s.line([(x, lane.edge(x) - lane.DEEP), (x, lane.edge(x))], "mark")
@@ -223,7 +232,7 @@ def base(s, detail=False):
             s.area(bed, "hedge")
         for line in BACK_DRIVE:
             s.line(line, "wall")
-            s.area(beside(line, (-70, 35), 0.2, 1.0), "hedge")
+            s.area(beside(line, (-80, 20), 0.2, 1.0), "hedge")
         s.area(TEMPLE, "temple")
         s.line(roads.DRIVE_WALL, "wall")
         for line in walls.LINES.values():
@@ -267,7 +276,7 @@ text{font:500 20px Barlow;fill:#22303c;text-anchor:middle}.small{font-size:17px}
 table{border-collapse:collapse;font-size:18px;line-height:1.25}td{padding:5px 8px;border-bottom:1px solid #d5ccba;vertical-align:top}td:first-child{font-weight:700;color:#fff;text-align:center;width:36px}td:last-child{text-align:right;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
 tr.map td:first-child{background:#0b6b4f}tr.photo td:first-child{background:#b3431c}tr.guess td:first-child{background:#7a3fa0}tr.told td:first-child{background:#1f5fa8}
 """
-KEY = '<div class="key" style="{}"><div><i style="background:#1f5fa8"></i>Given by you</div><div><i style="background:#0b6b4f"></i>From the satellite picture or the old plan</div><div><i style="background:#b3431c"></i>Estimated from your photos and videos</div><div><i style="background:#7a3fa0"></i>My guess, no picture shows it</div></div>'
+KEY = '<div class="key" style="{}"><div><i style="background:#1f5fa8"></i>Given by you</div><div><i style="background:#0b6b4f"></i>From your plans or the satellite picture</div><div><i style="background:#b3431c"></i>Estimated from your photos and videos</div><div><i style="background:#7a3fa0"></i>My guess, no picture shows it</div></div>'
 
 
 def page(name, title, sheet, extra, wide=None, tall=None):
@@ -299,10 +308,10 @@ def gates(s):
 
 
 os.makedirs(sys.argv[1], exist_ok=True)
-SPOTS = {"A": (-81, -42), "B": (-64, -10), "C": (-69, 26), "D": (-22, 61), "E": (-32, 32)}
+SPOTS = {"A": (-76, -55), "B": (-68, -18), "C": (-86, 18), "D": g(825, 215), "E": gate3.places(-32, 32)[1]}
 
 # ---------------------------------------------------------------- the site map
-s = Sheet(2140, 1800, 11, plan, (-129, -110))
+s = Sheet(2140, 1900, 10.2, plan, (-131, -118))
 base(s)
 for n, p in SPOTS.items():
     s.words(p, "Block " + n, "block", 0, 10)
@@ -317,18 +326,18 @@ for p, text, dx, dy in (((-112, -5), "Lake", 0, 0), (middle(POOL), "Pool", 0, 7)
     s.words(p, text, "place halo", dx, dy)
 for x, text in ((-16.75, "Driveway 1"), (-2.3, "Driveway 2")):
     s.words(f(x, 0), text, "way-name", 6, 5, -44)
-s.words((-150, -56), "Pragati Path", "place", 0, 0, 83)
-s.north(2040, 1130, 70)
-s.ruler(330, 1745, 32)
+s.words((-73, -100), "Pragati Path", "place", 0, 0, 83)
+s.north(2010, 1180, 77)
+s.ruler(330, 1845, 32)
 key = "".join(f'<div><i style="background:{c}"></i>{t}</div>' for c, t in (("#20384d", "Blocks D, E and F"), ("#5d7488", "Driveways under Block F"), ("#e8c27a", "Block F lobby"), ("#a8532f", "Club house"), ("#7d7466", "Blocks A, B and C (dots: C's parking pillars)"),
                                                                        ("#cf9a7d", "Red brick parking"), ("#8b8f92", "Ramps"), ("#6f9455", "Hedges and planters"), ("#6b5745;height:4px", "Boundary wall"), ("repeating-linear-gradient(90deg,#f0b71c 0 6px,#22242a 6px 12px);height:8px", "Speed breaker")))
-page("site-map", "Site map", s, f'''<div style="position:absolute;left:330px;top:1250px;width:640px"><h1>Gauri Savitri Heritage</h1><h2 style="margin-top:10px">Site map, revised 28 December 2026</h2>
-<p style="margin-top:16px">Changed today, from the full site plan: Blocks A, B and C, the curve of the drive and the lake now follow it, so Block B bends round the lake. Kept from your photos, because you said the plan is wrong there: Block C’s side towards the temple, the parking, Block E’s corner and the ground behind the Club house.</p>
+page("site-map", "Site map", s, f'''<div style="position:absolute;left:330px;top:1330px;width:640px"><h1>Gauri Savitri Heritage</h1><h2 style="margin-top:10px">Site map, revised 29 December 2026</h2>
+<p style="margin-top:16px">Changed today: Blocks A to E are turned to where the satellite picture shows them, Block E stands further from Block C, and Block D further from Block E. Block F has the size of its own floor plan, 22 m deep. The gaps then match your photos and sizes.</p>
 <p style="margin-top:14px;font-size:16px">Traced from the old plan, satellite picture and photos; not a survey. Roads and lake: map data © OpenStreetMap contributors.</p></div>
-<div class="key" style="left:330px;top:1585px;font-size:18px;grid-template-columns:auto auto;column-gap:36px">{key}</div>''')
+<div class="key" style="left:330px;top:1680px;font-size:18px;grid-template-columns:auto auto;column-gap:36px">{key}</div>''')
 
 # ---------------------------------------------------------------- sizes of the whole site
-s = Sheet(2140, 1800, 11, plan, (-129, -110))
+s = Sheet(2140, 1900, 10.2, plan, (-131, -118))
 base(s)
 for n, p in SPOTS.items():
     s.words(p, n, "block", 0, 10)
@@ -338,7 +347,7 @@ gates(s)
 A, B, C, D, E = (OUT[n] for n in "ABCDE")
 s.size("Block A, long side", A[0], A[1], "map", 26)
 s.size("Block A, end", A[3], A[0], "map", 24)
-s.size("Block B, lake side before the bend", B[0], B[1], "map", 24)
+s.size("Block B, lake side before the bend", B[0], B[1], "map", -30)
 s.size("Block B, lake side after the bend", B[1], B[2], "map", -26)
 s.size("Block C, side facing the back lane", C[0], C[1], "map", 26)
 s.size("Block C, side facing Block B", C[5], C[0], "map", 24, t=0.7)
@@ -349,34 +358,45 @@ s.size("Block E, side facing Block F", *lane_side, "map", -24)
 s.size("Block E, side facing Block D", *flank, "map", -26, t=0.42)
 s.size("Block E, front facing Gate 3", *front, "map", 0, t=0.5)
 s.size("Block C, end facing the waste house", C[4], C[5], "map", 24)
-s.size("Drive behind Block C, from the hedge to its pillars", *nearest([beside(BACK_DRIVE[0], (-70, 35), 0.2, 1.0)[3], beside(BACK_DRIVE[0], (-70, 35), 0.2, 1.0)[2]], C), "photo", 0)
+s.size("Drive behind Block C, from the hedge to its pillars", *nearest([beside(BACK_DRIVE[0], (-80, 20), 0.2, 1.0)[3], beside(BACK_DRIVE[0], (-80, 20), 0.2, 1.0)[2]], C), "photo", 0)
 s.size("Ramp down to the basement, width", around.basement()[3], around.basement()[2], "map", 22)
-s.size("Garden with its hedges, length", g(581.3, 184.5), g(581.3, 252), "photo", 0, t=0.6)
-s.size("Garden with its hedges, width", g(578.3, 184.5), g(611.8, 184.5), "photo", 52)
-s.size("Drive between Block C and the parking wall", *nearest([g(556.8, 186), g(556.8, 262)], C), "photo", 0)
+s.size("Garden with its hedges, length", g(584.8, 184.5), g(584.8, 252), "photo", 0, t=0.6)
+s.size("Garden with its hedges, width", g(581.8, 184.5), g(611.8, 184.5), "photo", 52)
+s.size("Drive between Block C and the parking wall", *nearest([g(561.3, 186), g(561.3, 262)], C), "told", 0)
 s.size("Between the waste house and Block E", *nearest([WASTE[0], WASTE[1]], E), "photo", 0)
 s.size("Gate 3, opening", g(596, -4), g(634, -4), "photo", 0, 7.6)
-s.size("Way in from Gate 3, from the hedge to Block C", g(607, 134), g(647, 126), "photo", 0, 8.0)
+s.size("Way in from Gate 3, from the hedge to Block C", *between([g(*p) for p in around.COURT_WALL], [blocka.C[1], blocka.C[2]], 0.95), "photo", 0)
 s.size("Its speed breaker, less than half the way", *(g(*p) for p in around.BREAKERS[0]), "photo", -34)
-s.size("Turn by the mirror, narrowest clear width", *nearest([g(707, 124)], flank), "photo", 0, 3.2)
-s.size("Lane between Blocks E and D", *nearest(D, flank), "map", 0, t=0.5)
+s.size("Turn by the mirror, narrowest clear width", *nearest([g(*around.NOOK_WALL[0])], flank), "photo", 0, 4.7)
+wall = [g(*p) for p in around.NOOK_WALL]
+at = tuple(a + (b - a) * 0.7 for a, b in zip(*wall))
+s.size("Between Blocks D and E, wall to wall by the speed breaker", *nearest([at], flank), "told", 0)
+s.size("From Block D's corner to Block E", *nearest(D, flank), "photo", 0)
+s.size("Drive beside Block B, clear between planter and pillars", *between(roads.DRIVE_WALL, B[0:3], 0.66), "told", 0)
+s.size("Drive beside Block A at its narrow end, clear", *between(roads.DRIVE_WALL, A[0:2], 0.66), "photo", 0)
+wall, house = between(list(walls.CARS), [E[4], E[3], E[2]])
+long = math.dist(wall, house)
+NOSES = 4.75  # Metres from the garden wall to the noses of the cars before it.
+step = lambda d: tuple(a + (b - a) * d / long for a, b in zip(wall, house))
+s.size("Garden wall to Block E", wall, house, "photo", -84)
+s.size("From the parked row to Block E's planter, about three cars", step(NOSES), step(long - 0.9), "told", -26)
 s.size("From Block E to Block F", *nearest(E, F), "map", 0)
 s.size("From Block B to Block C", *nearest(B, C), "map", 0)
 s.size("Block F, longest side", f(-24, -11), f(24, -11), "map", -60)
 s.size("From Block F to the Club house", f(24, 3.4), nearest([f(24, 3.4)], CLUB)[1], "photo", 0, t=0.4)
-s.north(2040, 1130, 70)
-s.ruler(330, 1745, 32)
-page("sizes-site", "Sizes: whole site", s, f'''<div style="position:absolute;left:330px;top:1210px;width:640px"><h1>Sizes: whole site</h1>
-<p style="margin-top:14px">Metres, as built in the 3D model. Tell me the number of any line that is wrong and the real size, for example “14 is 4.5 m”.</p></div>{KEY.format("left:330px;top:1380px").split("<div><i style=\"background:#7a3fa0")[0].replace('<div><i style="background:#1f5fa8"></i>Given by you</div>', "")}</div>
-<p style="position:absolute;left:330px;top:1500px;width:600px;font-size:18px"><b>Heights in the model:</b> A 22 m, B 25 m, C 25 m, D 25 m, E 36 m, F 44 m, Club house 16.5 m. Floors above the parking: A 5, B 6, C 6, D 6, E 10. Please check those counts.</p>
-<p style="position:absolute;left:330px;top:1640px;width:640px;font-size:16px">Not a survey. Roads and lake: map data © OpenStreetMap contributors.</p>''' + table(s, 2170, 60, 520), 2750)
+s.north(2010, 1180, 77)
+s.ruler(330, 1845, 32)
+page("sizes-site", "Sizes: whole site", s, f'''<div style="position:absolute;left:330px;top:1290px;width:640px"><h1>Sizes: whole site</h1>
+<p style="margin-top:14px">Metres, as built in the 3D model. Tell me the number of any line that is wrong and the real size, for example “14 is 4.5 m”.</p></div>{KEY.format("left:330px;top:1460px").split("<div><i style=\"background:#7a3fa0")[0]}</div>
+<p style="position:absolute;left:330px;top:1580px;width:600px;font-size:18px"><b>Heights in the model:</b> A 22 m, B 25 m, C 25 m, D 25 m, E 36 m, F 44 m, Club house 16.5 m. Floors above the parking: A 5, B 6, C 6, D 6, E 10. Please check those counts.</p>
+<p style="position:absolute;left:330px;top:1720px;width:640px;font-size:16px">Not a survey. Roads and lake: map data © OpenStreetMap contributors.</p>''' + table(s, 2170, 60, 520), 2750)
 
 # ---------------------------------------------------------------- sizes round Block F and the Club house
 s = Sheet(2200, 1240, 19.5, lambda x, y: (x, -y), (-39, -32.5))
 base(s, True)
 s.words(f(-9.5, 0), "Block F", "block", 0, 10)
 s.words(middle(CLUB), "Club house", "block", 0, 10)
-for p, text in ((middle(PLAY), "Play area"), (middle(PLANT), "Water\nplant"), ((14.5, 2.2), "Lobby"), ((-33.5, 28), "Block E"), (middle(GARDEN), "Garden plot")):
+for p, text in ((middle(PLAY), "Play area"), (middle(PLANT), "Water\nplant"), (f(13.2, 2.8), "Lobby"), ((-33.5, 28), "Block E"), (middle(GARDEN), "Garden plot")):
     s.words(p, text, "place", 0, 6)
 for i, (a, b) in enumerate(groundfloor.WAYS):
     s.size(f"Driveway {i + 1}, width", f(a, -8.4), f(b, -8.4), "photo", 0)

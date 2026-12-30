@@ -8,7 +8,7 @@ import math
 import os
 import random
 
-from gate3 import ground
+from gate3 import ANGLE, TURNED, by_side, ground, places, true
 
 MAP = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "roads.json"), encoding="utf8"))
 MAIN_WIDE, LANE_WIDE, DRIVE_WIDE = 9.0, 4.4, 5.0
@@ -25,12 +25,14 @@ def smooth(points, times=2):
 
 
 # How far the roads by gate 1 are moved, with Block A's end on the plan; the shift fades out along the way.
-MOVED = tuple(p - q for p, q in zip(ground(104, 292), (-104.8, -62.5)))
+MOVED = (3.1, -5.6)  # From the satellite picture.
 
 
 def moved(x, y, whole=False):
     """Where a spot of the map belongs beside the plan. whole: moved all the way, as everything at gate 1 is."""
-    t = 1.0 if whole else 1 - max(0.0, min(1.0, (math.hypot(x + 111.8, y + 67.7) - 95) / 150))
+    if whole:  # Gate 1 goes along with Block A.
+        return places(x + 5.39, y + 8.82)[0]
+    t = 1 - max(0.0, min(1.0, (math.hypot(x + 111.8, y + 67.7) - 95) / 150))
     t = t * t * (3 - 2 * t)
     return x + MOVED[0] * t, y + MOVED[1] * t
 
@@ -45,7 +47,7 @@ def rounded(ring):
 
 MAIN = smooth([moved(*p) for p in MAP["main"]], 1)
 # Gate 1 stands about 8 m before Block A, and the drive keeps 3.4 m from the block's face (photos of 27 December).
-GATE_1, WAY_1 = moved(-111.8, -67.7, True), math.atan2(41.3, 24.5)
+GATE_1, WAY_1 = moved(-111.8, -67.7, True), math.atan2(41.3, 24.5) + TURNED
 # The tall wall between the drive and the lake, as plan pixels from Block A's far end to gate 2: the user's own line on the
 # plan, checked against the photos beside Block B, and the user's word that the way is at least 5 m wide from the planter to the block.
 WALL_LINE = ((286, 237), (318, 240), (352, 231.5), (395, 211), (421, 196.5), (432, 179), (433.5, 160), (430, 130), (427, 84))
@@ -65,17 +67,18 @@ def beside_wall(far):
 # The drive's edge stays under the planter; on the other side it runs in under the blocks, below their floor.
 DRIVE = smooth([GATE_1, moved(-107.7, -60.8, True), *beside_wall(DRIVE_WIDE / 2 + 0.25)], 2)
 RISE = 0.95  # Gate 1 and Pragati Path before it stand this much above the parking: from the gate Block A's ledge is at eye level.
-_turn = ground(420, -50)  # Where the lane to gate 2 leaves the one to gate 3, north of the lake.
+_turn = (-113.1, 3.7)  # Where the lane to gate 2 leaves the one to gate 3, north of the lake.
 _lanes = [[moved(*p) for p in line] for line in MAP["lanes"]]
 _lanes[0] = [_turn, *_lanes[0][1:]]
-_lanes[30] = [_turn, ground(432, 0), ground(439, 68)]
-_lanes[31] = [_turn, (-100, 45.5), (-91, 51), *[tuple(p) for p in MAP["lanes"][31][3:]]]
+_lanes[30] = [_turn, ground(439, 68)]
+_lanes[31] = [_turn, (-112.5, 17.7), (-108.2, 49.9), (-103.5, 82.0), (-98, 100), tuple(MAP["lanes"][31][-1])]  # Straight, as the satellite picture shows it.
 LANES = [smooth(line) for line in _lanes]
 # Gate 2 stands between the end of the lake wall and the corner of the lane wall, as on the plan.
 GATE_2 = ground(442, 80)
 WAY_2 = math.atan2(*(b - a for a, b in list(zip(ground(438, 40), GATE_2))[::-1]))
+GATE_3 = true(-78.9, 59.8)
 # From gate 2 between Blocks B and C to the paving in front of Block F.
-CROSS = [ground(447, 176), ground(464, 218), (-53, 7.4), (-46, 8.6)]
+CROSS = [ground(447, 176), ground(464, 218), by_side(-17.5, 14.0), by_side(-14.0, 6.0)]
 EVERY = [(MAIN, MAIN_WIDE + 3), (DRIVE, DRIVE_WIDE), *((line, LANE_WIDE) for line in LANES)]
 
 
@@ -92,19 +95,20 @@ def widen(points, distance):
 
 
 # The lake: beside the blocks from the plan, the far side from the map. Clockwise, without an inward corner.
-LAKE = rounded([*(moved(*p) for p in ((-155.5, 17.4),)), *(ground(*p) for p in ((381, 0), (412, 185), (386, 210), (333, 222), (247, 230), (143, 234))),
-                ground(100, 212), *(moved(*p) for p in ((-137.0, -59.1), (-146.3, -53.4), (-154.5, -46.6), (-160.6, -39.5), (-164.6, -32.8), (-165.8, -21.0), (-166.0, 8.0), (-160.6, 14.6)))])
+LAKE = rounded([(-150.1, 0.3), *(ground(*p) for p in ((381, 0), (412, 185), (386, 210), (333, 222), (247, 230), (143, 234))),
+                ground(100, 212), (-134.3, -61.5), (-143.6, -55.8), (-150.0, -51.5), (-154.6, -47.0), (-158.0, -41.9), (-159.1, -30.2), (-160.0, -6.0), (-155.2, -2.4)])
 BANK = widen(LAKE, 3.0)
 LAKE_MIDDLE = sum(p[0] for p in LAKE) / len(LAKE), sum(p[1] for p in LAKE) / len(LAKE)
 
 DRIVE_WALL = smooth([moved(-113.8, -64.7, True), *(ground(*p) for p in WALL_LINE)], 2)
 _blocks = [ground(*p) for p in ((445, 122), (495, 270), (473.5, 279.5), (448, 217), (365, 258), (301, 273), (290, 262), (104, 292))]
 # Kept free of houses and wild trees: the way in at gate 1 and Block A's front, and the way in at gate 3.
-CLEAR = ([moved(*p, True) for p in ((-124, -66), (-112, -92), (-70, -104), (-58, -68), (-80, -58), (-99, -48), (-112, -56))], [(-94, 50), (-86, 72), (-74, 66), (-70, 54), (-80, 44)])
+CLEAR = ([moved(*p, True) for p in ((-124, -66), (-112, -92), (-70, -104), (-58, -68), (-80, -58), (-99, -48), (-112, -56))], [true(*p) for p in ((-94, 50), (-86, 72), (-74, 66), (-70, 54), (-80, 44))],
+         [(-90, -55), (-92, -92), (-112, -86), (-122, -62), (-104, -60)])  # The last: between the lake and gate 1.
 # Paved from the blocks to the planter under the tall wall, and before gate 1. No trees here.
 PAVED = [[*DRIVE_WALL, ground(466, 80), *_blocks, moved(-102.4, -72.6, True), moved(-117.4, -64.0, True)],
          [moved(*p, True) for p in ((-119, -64), (-101, -73), (-86, -84), (-82, -92), (-116, -78))],
-         [*DRIVE_WALL, *(ground(*p) for p in ((412, 90), (416, 180), (388, 214), (335, 226), (247, 234), (143, 238))), moved(-118, -60, True)]]  # Behind the wall: slim trees only.
+         [*DRIVE_WALL, *(ground(*p) for p in ((412, 90), (416, 180), (388, 214), (335, 226), (247, 234), (143, 238))), (-97.5, -61.5), (-102.6, -67.3), (-101.5, -74.6)]]  # Behind the wall: slim trees only.
 
 
 def near(x, y, margin):
@@ -131,8 +135,8 @@ def downhill(x, y):
     return RISE * (1 - max(0.0, min(1.0, (inside - 1.2) / (end - 1.2))))
 
 
-ON_ROAD = moved(-111.4, -82.4, True)  # A point on Pragati Path's middle line, before gate 1.
-ROAD_TOP = moved(-107, -84, True)
+ON_ROAD = moved(-111.4, -82.4)  # A point on Pragati Path's middle line, before gate 1.
+ROAD_TOP = min(MAIN, key=lambda p: math.hypot(p[0] - GATE_1[0] + 13 * math.cos(WAY_1), p[1] - GATE_1[1] + 13 * math.sin(WAY_1)))
 
 
 def raised(x, y):
@@ -388,6 +392,8 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, parked,
     for line, step in ((LANES[-3], 26),):  # The drive has its own, behind the tall wall.
         for x, y, turn in along(line, step, 16):
             px, py = x + math.sin(turn) * 2.9, y - math.cos(turn) * 2.9
+            if math.hypot(px - GATE_3[0], py - GATE_3[1]) < 12:  # Not before the gate, but beside it.
+                px, py = px + math.cos(turn) * 9, py + math.sin(turn) * 9
             box("iron", px, py, 2.7, 0.12, 5.4, 0.12, turn)
             box("lamp", px, py, 5.4, 0.3, 0.12, 0.6, turn)
             lamp("POINT", place(px, 5.1, -py), 700, (1, 0.78, 0.5), shadow_soft_size=0.2)
@@ -612,7 +618,7 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, parked,
     add_mesh("road ramp", [(x, y, h) for (x, y), h in zip(ramp, (0.14, 0.14, 0.325, 0.325))], [(0, 1, 2, 3)], materials["street"])
 
     # Gate 3, the main entrance: the wide arch over the way in to Blocks D, E and F.
-    gx, gy, way = -78.9, 59.8, math.atan2(-0.639, 0.769)
+    (gx, gy), way = GATE_3, math.atan2(-0.639, 0.769) + TURNED
     at, across = frame(gx, gy, way), way - math.pi / 2
     arch(gx, gy, way, 7.6, 5.4, sliding=True)
     for side in (-1, 0, 1):
@@ -640,11 +646,8 @@ def build(boxes, add_mesh, plant, trees, palms, bushes, materials, lamp, parked,
         box("iron", *at(u, 1.9), 0.55, 0.32, 0.45, 0.32, across)
     number(*at(0, -0.92), 5.85, across, "GAURI SAVITRI HERITAGE")
     # From the lane up to the paving.
-    ramp = ((-83.7, 58.6), (-80.4, 66.8), (-81.7, 67.3), (-85.0, 59.1))
+    ramp = [true(*p) for p in ((-83.7, 58.6), (-80.4, 66.8), (-81.7, 67.3), (-85.0, 59.1))]
     add_mesh("road ramp", [(x, y, h) for (x, y), h in zip(ramp, (0.312, 0.312, 0.13, 0.13))], [(0, 1, 2, 3)], materials["street"])
-    # Behind Block D the plan's lane meets a public one; only the three gates lead in.
-    for i in range(3):
-        box("paint cream", -10.6 + i * 1.6, 70.6, 1.2, 1.62, 2.2, 0.2, 0.05)
 
     for name, parts in groups.items():
         boxes("road " + name, parts, materials[name])

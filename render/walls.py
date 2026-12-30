@@ -5,22 +5,25 @@ house and the lake stand in parking.py, clubhouse.py and roads.py.
 """
 import math
 
-from gate3 import ground
+from gate3 import by_side, ground, true
 from roads import moved
 
-# The garden wall opposite Block E, set back so that three cars fit side by side between the parked row and Block E's
-# planter (the user's photo of 29 December).
-CARS = ((-45.2, 6.8), (-34.2, -2.8))
+# The garden wall behind the seven parked cars opposite Block E, measured on the user's photo from Block E's roof (29 December).
+CARS = (by_side(-5.6, 11.3), by_side(12.0, 11.3))
+
+LANE_BEND, LANE_CORNER = (-34.0, 46.5), (-32.0, 29.0)  # The lane beside Block E, along the neighbour's house.
 
 LINES = {
     # From gate 2 to the bend; around.py has the wall from there past Block C to gate 3.
     "back lane": [ground(470, 88), ground(464, 79)],
     # From the name wall at gate 3; around.py carries on past Block E's front to the lane, then round Block D.
-    "gate 3": [(-71.4, 64.4), (-69.9, 58.6)],
-    "north": [(-36.9, 54.7), (-26.4, 79.9), (-6.4, 73.0), (-6.4, 69.8), (-9.2, 50.4), (-16.1, 25.0), (-9.8, 21.4), (15.5, 20.9), (17.9, 16.1), (30.6, 14.8), (35.3, 12.5)],
+    "gate 3": [true(-71.4, 64.4), ground(632, 47)],
+    "north": [ground(735.7, 193), ground(883, 154.6), ground(911, 238), ground(901, 251), ground(786, 287), LANE_BEND, LANE_CORNER, (-16.1, 26.2), (-9.8, 24.7), (15.5, 24.6), (17.9, 18.4), (30.6, 15.2), (35.3, 12.5)],
     # From the hedge at gate 1 behind Blocks A and B, along the garden to the play area.
-    "south": [moved(-86.6, -80.6, True), moved(-81.5, -72.5, True), *(ground(*p) for p in ((309, 369), (400, 343), (424, 327), (450, 311))), (-51.4, 3.8), (-45.6, 7.7), CARS[0], CARS[1], (-32.2, -6.8)],
+    "south": [moved(-86.6, -80.6, True), moved(-81.5, -72.5, True), *(ground(*p) for p in ((309, 369), (400, 343), (424, 327), (450, 311))), by_side(-10.3, 23.0), by_side(-13.4, 13.4), by_side(-6.6, 13.4), CARS[0], CARS[1], (-32.2, -6.8)],
 }
+
+ROUND_D = LINES["north"][:5]  # The yard round Block D, inside that wall.
 
 
 def near(x, y, margin):

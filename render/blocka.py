@@ -10,7 +10,7 @@ import math
 import random
 
 import lights
-from gate3 import ground
+from gate3 import by_side, ground, places
 
 FLOORS, LOW, STOREY = 5, 3.0, 3.1
 NOTCH = 1.7  # How deep the open corner balconies at both ends of Block C are, and by corner how wide.
@@ -24,7 +24,7 @@ A = [ground(*p) for p in ((104, 292), (290, 262), (305, 352), (116, 383))]
 B = [ground(*p) for p in ((301, 273), (365, 258), (448, 217), (473.5, 279.5), (413, 312), (408, 307), (391, 315), (394, 329), (318, 345))]
 # From the lake side round: the lake, the end by gate 3, the two sides of the inner corner facing gate 3, the
 # end towards the temple, and the side towards Block B.
-C = [(-82.0, 20.5), ground(587, 70), (-59.2, 43.9), (-65.6, 28.4), (-49.7, 17.8), (-52.8, 9.3)]
+C = [places(-82.0, 20.5)[0], ground(587, 70), *(places(*p)[0] for p in ((-59.2, 43.9), (-65.6, 28.4), (-49.7, 17.8), (-52.8, 9.3)))]
 C_SIDES = ("lake C", "arched end", "court right", "court left", "arched end", "drive C")
 A_SIDES = ("lake A", "gap end", "long", "road")
 B_SIDES = ("lake B far", "lake B", "bay end", "long", "notch", "step", "notch", "long", "bay end mirrored")
@@ -663,7 +663,7 @@ def build(name, outline, boxes, add_mesh, plant, palms, bushes, materials, lamp,
             x, y = side.at(0.4, -0.055)
             words(text, size, place(x, up, -y), side.facing)
         # Behind, against the garden wall: the generator on its black plinth, and the red fire pipe.
-        (x1, y1), (x2, y2), (x3, y3) = ground(450, 311), (-51.4, 3.8), ground(500, 299.5)
+        (x1, y1), (x2, y2), (x3, y3) = ground(450, 311), by_side(-10.3, 23.0), by_side(-13.4, 13.4)
         for (xa, ya), (xb, yb) in (((x1, y1), (x2, y2)), ((x2, y2), (x3, y3))):
             run, turn = math.hypot(xb - xa, yb - ya), math.atan2(yb - ya, xb - xa)
             mx, my = (xa + xb) / 2 - math.sin(turn) * 0.2, (ya + yb) / 2 + math.cos(turn) * 0.2
